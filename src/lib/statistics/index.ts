@@ -1,0 +1,1 @@
+export { participationRate } from "./participation";
