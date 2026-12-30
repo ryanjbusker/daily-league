@@ -1,0 +1,95 @@
+export type IngestChannel =
+  | "web"
+  | "imessage"
+  | "teams"
+  | "discord"
+  | "groupme"
+  | "telegram"
+  | "whatsapp"
+  | "email"
+  | "sms"
+  | "other";
+
+export type IdentityKind =
+  | "phone"
+  | "email"
+  | "teams"
+  | "discord"
+  | "groupme"
+  | "telegram"
+  | "whatsapp"
+  | "other";
+
+export interface SenderIdentity {
+  kind: IdentityKind;
+  value: string;
+}
+
+export interface ParsedShare {
+  gameSlug: string;
+  gameDate: string;
+  rawScore: number;
+  rawMetadata: Record<string, unknown>;
+  /** Original chunk of text this parse came from */
+  sourceText: string;
+  confidence: "high" | "medium" | "low";
+}
+
+export interface ParseFailure {
+  sourceText: string;
+  reason: string;
+}
+
+export type ParserConfig =
+  | { mode?: "none" }
+  | {
+      mode: "regex";
+      pattern: string;
+      header?: string;
+      scoreGroup?: string;
+      puzzleGroup?: string;
+      dateGroup?: string;
+      /** Optional epoch YYYY-MM-DD for puzzleGroup → date */
+      puzzleEpoch?: string;
+    };
+
+export interface LeagueGameParseTarget {
+  gameId: string;
+  slug: string;
+  name: string;
+  active: boolean;
+  parserConfig: ParserConfig;
+}
+
+export interface IngestInput {
+  channel: IngestChannel;
+  sender?: SenderIdentity | null;
+  /** When the caller already knows the signed-in user */
+  userId?: string | null;
+  text?: string | null;
+  images?: string[];
+  receivedAt?: Date | string;
+  leagueId?: string | null;
+  externalId?: string | null;
+  /** When true, parse and score but do not insert results */
+  previewOnly?: boolean;
+}
+
+export interface IngestParsedItem {
+  parsed: ParsedShare;
+  gameId: string;
+  gameName: string;
+  normalizedScore: number | null;
+  formulaVersion: number | null;
+  status: "ready" | "duplicate" | "error";
+  error?: string;
+}
+
+export interface IngestResult {
+  ingestMessageId: string;
+  status: "parsed" | "submitted" | "needs_review" | "error";
+  items: IngestParsedItem[];
+  failures: ParseFailure[];
+  createdResultIds: string[];
+  errorMessage?: string;
+}

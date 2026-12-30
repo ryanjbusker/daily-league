@@ -44,6 +44,15 @@ const baseFields = {
   worst: finiteNumber("Worst").optional(),
   bestTime: z.string().optional(),
   worstTime: z.string().optional(),
+  /** Custom games only: none | regex */
+  parserMode: z.enum(["none", "regex"]).default("none"),
+  parserPattern: z.string().trim().max(500).optional(),
+  parserHeader: z.string().trim().max(80).optional(),
+  parserPuzzleEpoch: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$|^$/, "Epoch must be YYYY-MM-DD")
+    .optional(),
 };
 
 export const gameFormSchema = z
@@ -127,6 +136,25 @@ export const gameFormSchema = z
   });
 
 export type GameFormValues = z.infer<typeof gameFormSchema>;
+
+export function gameFormToParserConfig(values: GameFormValues): Record<string, unknown> {
+  if (values.parserMode !== "regex" || !values.parserPattern?.trim()) {
+    return { mode: "none" };
+  }
+  return {
+    mode: "regex",
+    pattern: values.parserPattern.trim(),
+    ...(values.parserHeader?.trim()
+      ? { header: values.parserHeader.trim() }
+      : {}),
+    ...(values.parserPuzzleEpoch?.trim()
+      ? { puzzleEpoch: values.parserPuzzleEpoch.trim() }
+      : {}),
+    scoreGroup: "score",
+    puzzleGroup: "puzzle",
+    dateGroup: "date",
+  };
+}
 
 export function gameFormToScoringConfig(
   values: GameFormValues,

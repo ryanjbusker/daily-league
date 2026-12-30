@@ -33,6 +33,21 @@ export const REQUIRED_SCHEMA_CHECKS: { label: string; sql: string }[] = [
     sql: `SELECT 1 FROM information_schema.tables
           WHERE table_schema = 'public' AND table_name = 'result_score_history'`,
   },
+  {
+    label: "games.parser_config",
+    sql: `SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'games' AND column_name = 'parser_config'`,
+  },
+  {
+    label: "linked_identities",
+    sql: `SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'linked_identities'`,
+  },
+  {
+    label: "ingest_messages",
+    sql: `SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'ingest_messages'`,
+  },
 ];
 
 export async function checkExpectedSchema(pool: Pool): Promise<{

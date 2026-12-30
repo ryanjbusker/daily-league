@@ -1,8 +1,13 @@
 import Link from "next/link";
-import { updateAvatarAction } from "@/app/actions";
+import {
+  linkIdentityAction,
+  unlinkIdentityAction,
+  updateAvatarAction,
+} from "@/app/actions";
 import { FormError } from "@/components/form-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { listIdentitiesForUser } from "@/lib/ingest/identities";
 import { listLeagues } from "@/lib/leagues/service";
 import { requireUser } from "@/lib/session";
 
@@ -16,6 +21,7 @@ export default async function LeaguesPage({
   const user = await requireUser();
   const { error } = await searchParams;
   const leagues = await listLeagues(user.id);
+  const identities = await listIdentitiesForUser(user.id);
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
@@ -76,6 +82,70 @@ export default async function LeaguesPage({
             />
             <Button type="submit" variant="outline">
               Save avatar
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Linked identities</CardTitle>
+          <CardDescription>
+            Connect a phone or email so iMessage, Teams, and other channels can
+            map inbound shares to your account. Verification by a league owner is
+            enough for now; email OTP can come later.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {identities.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No identities linked yet.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {identities.map((identity) => (
+                <li
+                  key={identity.id}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2 text-sm"
+                >
+                  <span>
+                    <span className="font-medium">{identity.kind}</span>{" "}
+                    <span className="font-mono">{identity.value}</span>
+                    {identity.verifiedAt ? (
+                      <span className="ml-2 text-xs text-muted-foreground">verified</span>
+                    ) : (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        pending verification
+                      </span>
+                    )}
+                  </span>
+                  <form action={unlinkIdentityAction}>
+                    <input type="hidden" name="identityId" value={identity.id} />
+                    <Button type="submit" variant="ghost" size="sm">
+                      Remove
+                    </Button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form action={linkIdentityAction} className="flex flex-col gap-2 sm:flex-row">
+            <select
+              name="kind"
+              className="h-10 rounded-lg border border-input bg-background px-3 text-sm"
+              defaultValue="phone"
+            >
+              <option value="phone">Phone</option>
+              <option value="email">Email</option>
+              <option value="teams">Teams id</option>
+              <option value="other">Other</option>
+            </select>
+            <input
+              name="value"
+              required
+              placeholder="+15551234567 or you@example.com"
+              className="h-10 flex-1 rounded-lg border border-input bg-background px-3 text-sm"
+            />
+            <Button type="submit" variant="outline">
+              Link
             </Button>
           </form>
         </CardContent>

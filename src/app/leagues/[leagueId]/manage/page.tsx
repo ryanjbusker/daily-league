@@ -1,10 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { reviewCorrectionAction, setGameActiveAction } from "@/app/actions";
+import {
+  reviewCorrectionAction,
+  setGameActiveAction,
+  verifyIdentityAction,
+} from "@/app/actions";
 import { FormError } from "@/components/form-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { listManagedLeagueGames } from "@/lib/games/manage";
+import { listLeagueMemberIdentities } from "@/lib/ingest/identities";
 import {
   canManageLeague,
   getLeague,
@@ -30,6 +35,7 @@ export default async function ManagePage({
 
   const games = await listManagedLeagueGames(user.id, leagueId);
   const corrections = await listPendingCorrections(user.id, leagueId);
+  const identities = await listLeagueMemberIdentities(user.id, leagueId);
 
   return (
     <div className="flex flex-col gap-4">
@@ -103,6 +109,48 @@ export default async function ManagePage({
               </div>
             </div>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Member identities</CardTitle>
+          <CardDescription>
+            Confirm phone/email/Teams ids so channel adapters can attribute
+            inbound shares. Marking verified is enough until OTP email exists.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {identities.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No linked identities yet. Members add them on the leagues profile
+              section.
+            </p>
+          ) : (
+            identities.map((identity) => (
+              <div
+                key={identity.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2 text-sm"
+              >
+                <div>
+                  <p className="font-medium">{identity.displayName}</p>
+                  <p className="text-muted-foreground">
+                    {identity.kind} · <span className="font-mono">{identity.value}</span>
+                    {identity.verifiedAt ? " · verified" : " · pending"}
+                  </p>
+                </div>
+                {identity.verifiedAt ? null : (
+                  <form action={verifyIdentityAction}>
+                    <input type="hidden" name="leagueId" value={leagueId} />
+                    <input type="hidden" name="identityId" value={identity.id} />
+                    <Button type="submit" size="sm" variant="outline">
+                      Confirm
+                    </Button>
+                  </form>
+                )}
+              </div>
+            ))
+          )}
         </CardContent>
       </Card>
 

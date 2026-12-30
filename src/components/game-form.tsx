@@ -311,6 +311,64 @@ export function GameForm({
           </p>
         ) : null}
 
+        {!catalogLocked ? (
+          <fieldset className="flex flex-col gap-2 rounded-xl border border-border/80 p-3">
+            <legend className="px-1 text-sm font-medium">Share parser</legend>
+            <label className={labelClass}>
+              Mode
+              <select
+                className={fieldClass}
+                value={values.parserMode ?? "none"}
+                onChange={(event) =>
+                  setField(
+                    "parserMode",
+                    event.target.value as GameFormValues["parserMode"],
+                  )
+                }
+              >
+                <option value="none">No parser (manual only)</option>
+                <option value="regex">Regex with named groups</option>
+              </select>
+            </label>
+            {values.parserMode === "regex" ? (
+              <>
+                <label className={labelClass}>
+                  Pattern
+                  <input
+                    className={fieldClass}
+                    value={values.parserPattern ?? ""}
+                    placeholder={"GameName\\s+#(?<puzzle>\\d+)\\s+(?<score>\\d+)"}
+                    onChange={(event) => setField("parserPattern", event.target.value)}
+                  />
+                  <span className="text-xs text-muted-foreground">
+                    Named groups: score (required), puzzle, date (YYYY-MM-DD).
+                  </span>
+                </label>
+                <label className={labelClass}>
+                  Header hint (optional)
+                  <input
+                    className={fieldClass}
+                    value={values.parserHeader ?? ""}
+                    placeholder="GameName"
+                    onChange={(event) => setField("parserHeader", event.target.value)}
+                  />
+                </label>
+                <label className={labelClass}>
+                  Puzzle epoch YYYY-MM-DD (optional)
+                  <input
+                    className={fieldClass}
+                    value={values.parserPuzzleEpoch ?? ""}
+                    placeholder="2026-01-01"
+                    onChange={(event) =>
+                      setField("parserPuzzleEpoch", event.target.value)
+                    }
+                  />
+                </label>
+              </>
+            ) : null}
+          </fieldset>
+        ) : null}
+
         <label className={labelClass}>
           Weight
           <input
