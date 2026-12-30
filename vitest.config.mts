@@ -11,5 +11,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "extension/**/*.test.js"],
+    // Expo app has its own vitest config under mobile/.
+    exclude: ["**/node_modules/**", "**/dist/**", "mobile/**"],
   },
 });
