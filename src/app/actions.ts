@@ -17,7 +17,10 @@ import type { ScoringApplyMode } from "@/lib/games/scoring-changed";
 import type { RescorePreview } from "@/lib/games/rescore-types";
 import {
   createApiToken,
+  INGEST_SCOPE,
+  READ_SCOPE,
   revokeApiToken,
+  type ApiTokenScope,
 } from "@/lib/api-tokens/tokens";
 import {
   linkIdentity,
@@ -420,10 +423,48 @@ export async function createApiTokenAction(formData: FormData): Promise<{
 }> {
   const user = await requireUser();
   try {
+    const scopeField = String(formData.get("scopes") ?? "ingest");
+    const scopes: ApiTokenScope[] = scopeField
+      .split(",")
+      .map((value) => value.trim())
+      .filter(
+        (value): value is ApiTokenScope =>
+          value === INGEST_SCOPE || value === READ_SCOPE,
+      );
     const created = await createApiToken(
       user.id,
       String(formData.get("name") ?? "Chrome extension"),
+      scopes.length > 0 ? scopes : [INGEST_SCOPE],
     );
+    revalidatePath("/leagues");
+    revalidatePath("/extension/connect");
+    return {
+      token: created.token,
+      tokenId: created.row.id,
+      tokenPrefix: created.row.tokenPrefix,
+    };
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+}
+
+/** Mint a device token for the signed-in user (extension auto-link). */
+export async function mintDeviceTokenAction(formData: FormData): Promise<{
+  error?: string;
+  token?: string;
+  tokenId?: string;
+  tokenPrefix?: string;
+}> {
+  const user = await requireUser();
+  try {
+    const client = String(formData.get("client") ?? "extension");
+    const name =
+      String(formData.get("name") ?? "").trim() ||
+      (client === "iphone" ? "iPhone" : "Chrome extension");
+    const created = await createApiToken(user.id, name, [
+      INGEST_SCOPE,
+      READ_SCOPE,
+    ]);
     revalidatePath("/leagues");
     revalidatePath("/extension/connect");
     return {

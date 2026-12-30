@@ -5,6 +5,7 @@ import {
   updateAvatarAction,
 } from "@/app/actions";
 import { ExtensionConnect } from "@/components/extension-connect";
+import { IphoneConnect } from "@/components/iphone-connect";
 import { FormError } from "@/components/form-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -156,10 +157,25 @@ export default async function LeaguesPage({
 
       <Card>
         <CardHeader>
+          <CardTitle>Connect iPhone app</CardTitle>
+          <CardDescription>
+            Full Daily League on your phone — leaderboard, your scores, and Share
+            Extension submit. Install from TestFlight, then Sign in with Google
+            in the app (same account as this site).
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <IphoneConnect />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Connect Chrome extension</CardTitle>
           <CardDescription>
-            One-tap capture from Krillion, Noillirk, Fermi, and MapTap. Load the
-            unpacked zip in chrome://extensions (Developer mode).
+            Optional — only if you play in desktop Chrome. One-tap capture from
+            Krillion, Noillirk, Fermi, and MapTap. Sign in here with Google, then
+            tap Connect in the extension (no copy/paste).
           </CardDescription>
         </CardHeader>
         <CardContent>

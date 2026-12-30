@@ -1,4 +1,4 @@
-/** Mirrors server IngestResult / mobile me endpoints. */
+/** Mirrors server IngestResult / mobile me / leaderboard endpoints. */
 
 export type IngestStatus =
   | "parsed"
@@ -74,6 +74,54 @@ export interface MeResponse {
     leagueId: string | null;
     submissions: TodaySubmission[];
   };
+}
+
+export type LeaderboardRange = "day" | "week" | "all";
+
+export interface LeaderboardGameWeight {
+  gameId: string;
+  name: string;
+  weight: number;
+}
+
+export interface LeaderboardRow {
+  userId: string;
+  displayName: string;
+  score: number | null;
+  participation: number | null;
+  submitted: number;
+  expected: number;
+  eligible: boolean;
+}
+
+export interface LeaderboardResult {
+  rows: LeaderboardRow[];
+  games: LeaderboardGameWeight[];
+  range: LeaderboardRange;
+  startDate: string;
+  endDate: string;
+}
+
+export interface MineSubmission {
+  resultId: string;
+  gameName: string;
+  gameSlug: string;
+  gameDate: string;
+  rawScore: number;
+  normalizedScore: number | null;
+  formulaVersion: number;
+  status: string;
+}
+
+export interface LeagueTodaySubmission {
+  resultId: string;
+  userId: string;
+  displayName: string;
+  gameName: string;
+  gameSlug: string;
+  gameDate: string;
+  rawScore: number;
+  normalizedScore: number | null;
 }
 
 export interface SharePayload {

@@ -14,8 +14,15 @@ export async function getOptionalUser() {
   return session?.user ?? null;
 }
 
-export async function requireUser() {
+export async function requireUser(options?: { next?: string }) {
   const user = await getOptionalUser();
-  if (!user) redirect("/sign-in");
+  if (!user) {
+    const next = options?.next;
+    redirect(
+      next && next.startsWith("/") && !next.startsWith("//")
+        ? `/sign-in?next=${encodeURIComponent(next)}`
+        : "/sign-in",
+    );
+  }
   return user;
 }

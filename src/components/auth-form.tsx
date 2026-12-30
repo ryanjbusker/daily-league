@@ -36,14 +36,21 @@ function GoogleMark({ className }: { className?: string }) {
 export function AuthForm({
   mode,
   googleEnabled = false,
+  callbackURL = "/leagues",
 }: {
   mode: "sign-in" | "sign-up";
   googleEnabled?: boolean;
+  /** Where to land after a successful sign-in (internal path only). */
+  callbackURL?: string;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
+  const successPath =
+    callbackURL.startsWith("/") && !callbackURL.startsWith("//")
+      ? callbackURL
+      : "/leagues";
 
   async function continueWithGoogle() {
     setPending(true);
@@ -51,7 +58,7 @@ export function AuthForm({
     const trimmedInvite = inviteCode.trim();
     const result = await authClient.signIn.social({
       provider: "google",
-      callbackURL: "/leagues",
+      callbackURL: successPath,
       errorCallbackURL: mode === "sign-up" ? "/sign-up" : "/sign-in",
       // New accounts only from sign-up (Google has disableImplicitSignUp).
       requestSignUp: mode === "sign-up",
@@ -115,7 +122,7 @@ export function AuthForm({
             }
           }
 
-          router.push("/leagues");
+          router.push(successPath);
           router.refresh();
         }}
       >

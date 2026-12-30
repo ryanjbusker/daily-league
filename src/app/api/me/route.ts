@@ -1,7 +1,10 @@
 /**
  * Token-authenticated profile + leagues + today's submissions for the iOS app.
  */
-import { authenticateApiToken } from "@/lib/api-tokens/tokens";
+import {
+  authenticateApiToken,
+  READ_OR_INGEST_SCOPES,
+} from "@/lib/api-tokens/tokens";
 import { getPool } from "@/lib/db/client";
 import { jsonWithCors, extensionCorsHeaders } from "@/lib/extension/cors";
 import { listLeagues } from "@/lib/leagues/service";
@@ -16,7 +19,10 @@ export async function OPTIONS(request: Request): Promise<Response> {
 }
 
 export async function GET(request: Request): Promise<Response> {
-  const auth = await authenticateApiToken(request.headers.get("authorization"));
+  const auth = await authenticateApiToken(
+    request.headers.get("authorization"),
+    READ_OR_INGEST_SCOPES,
+  );
   if (!auth) {
     return jsonWithCors(request, { error: "Unauthorized" }, { status: 401 });
   }

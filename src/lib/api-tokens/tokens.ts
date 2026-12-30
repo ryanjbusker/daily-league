@@ -9,7 +9,11 @@ import { getPool } from "@/lib/db/client";
 import { LeagueError } from "@/lib/leagues/service";
 
 export const INGEST_SCOPE = "ingest" as const;
-export type ApiTokenScope = typeof INGEST_SCOPE;
+export const READ_SCOPE = "read" as const;
+export type ApiTokenScope = typeof INGEST_SCOPE | typeof READ_SCOPE;
+
+/** Scopes accepted by mobile/read APIs. Existing ingest-only tokens still work. */
+export const READ_OR_INGEST_SCOPES: ApiTokenScope[] = [READ_SCOPE, INGEST_SCOPE];
 
 export {
   hashApiToken,
@@ -91,7 +95,7 @@ export async function revokeApiToken(
 
 export async function authenticateApiToken(
   authorizationHeader: string | null,
-  requiredScope: ApiTokenScope = INGEST_SCOPE,
+  requiredScope: ApiTokenScope | ApiTokenScope[] = INGEST_SCOPE,
 ): Promise<{ userId: string; tokenId: string } | null> {
   if (!authorizationHeader) return null;
   const match = authorizationHeader.trim().match(/^Bearer\s+(\S+)$/i);
@@ -113,7 +117,10 @@ export async function authenticateApiToken(
   );
   const row = result.rows[0];
   if (!row) return null;
-  if (!row.scopes.includes(requiredScope)) return null;
+  const required = Array.isArray(requiredScope)
+    ? requiredScope
+    : [requiredScope];
+  if (!required.some((scope) => row.scopes.includes(scope))) return null;
 
   await getPool().query(
     `UPDATE api_tokens SET last_used_at = now(), updated_at = now() WHERE id = $1`,

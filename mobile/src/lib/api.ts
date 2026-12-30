@@ -6,7 +6,11 @@ import {
 } from "./share-payload";
 import type {
   IngestResult,
+  LeaderboardRange,
+  LeaderboardResult,
+  LeagueTodaySubmission,
   MeResponse,
+  MineSubmission,
   ShareOutcome,
   SharePayload,
 } from "./types";
@@ -25,7 +29,6 @@ export class ApiError extends Error {
 
 export type ApiClientOptions = {
   baseUrl?: string;
-  /** Required for authenticated calls. Pass getApiToken from auth-token in the app. */
   getToken: () => Promise<string | null>;
   fetchImpl?: typeof fetch;
 };
@@ -88,16 +91,42 @@ export function createApiClient(options: ApiClientOptions) {
     baseUrl,
 
     async getMe(leagueId?: string | null): Promise<MeResponse> {
-      const qs = leagueId
-        ? `?leagueId=${encodeURIComponent(leagueId)}`
-        : "";
+      const qs = leagueId ? `?leagueId=${encodeURIComponent(leagueId)}` : "";
       const res = await authorizedFetch(`/api/me${qs}`);
       return parseJson<MeResponse>(res);
     },
 
-    /**
-     * Submit shared text/images via the token-authenticated iOS ingest route.
-     */
+    async getLeaderboard(
+      leagueId: string,
+      opts: { range?: LeaderboardRange; gameId?: string | null } = {},
+    ): Promise<LeaderboardResult> {
+      const params = new URLSearchParams();
+      if (opts.range) params.set("range", opts.range);
+      if (opts.gameId) params.set("gameId", opts.gameId);
+      const qs = params.toString() ? `?${params}` : "";
+      const res = await authorizedFetch(
+        `/api/leagues/${encodeURIComponent(leagueId)}/leaderboard${qs}`,
+      );
+      return parseJson<LeaderboardResult>(res);
+    },
+
+    async getMyScores(leagueId: string): Promise<MineSubmission[]> {
+      const res = await authorizedFetch(
+        `/api/leagues/${encodeURIComponent(leagueId)}/mine`,
+      );
+      const body = await parseJson<{ submissions: MineSubmission[] }>(res);
+      return body.submissions;
+    },
+
+    async getLeagueToday(
+      leagueId: string,
+    ): Promise<{ gameDate: string; submissions: LeagueTodaySubmission[] }> {
+      const res = await authorizedFetch(
+        `/api/leagues/${encodeURIComponent(leagueId)}/today`,
+      );
+      return parseJson(res);
+    },
+
     async ingestIos(
       payload: SharePayload,
       extras?: { leagueId?: string | null; previewOnly?: boolean },
@@ -120,7 +149,7 @@ export function createApiClient(options: ApiClientOptions) {
 
     async submitShare(
       payload: SharePayload,
-      extras?: { leagueId?: string | null },
+      extras?: { leagueId?: string | null; previewOnly?: boolean },
     ): Promise<ShareOutcome> {
       try {
         const result = await this.ingestIos(payload, extras);
@@ -130,7 +159,7 @@ export function createApiClient(options: ApiClientOptions) {
           return {
             kind: "not_connected",
             title: "Not connected",
-            detail: "Open Daily League and paste a personal API token.",
+            detail: "Open Settings and paste a personal API token.",
             createdResultIds: [],
           };
         }
@@ -143,10 +172,6 @@ export function createApiClient(options: ApiClientOptions) {
       }
     },
 
-    /**
-     * Undo each created result via POST /api/ingest/ios/undo (2-minute window).
-     * Returns true only if every id voided successfully.
-     */
     async undoResults(resultIds: string[]): Promise<boolean> {
       if (resultIds.length === 0) return false;
       try {
@@ -166,7 +191,6 @@ export function createApiClient(options: ApiClientOptions) {
   };
 }
 
-/** Encode a local file URI as a data URL for ingest (images from the share sheet). */
 export async function fileUriToDataUrl(
   uri: string,
   fetchImpl: typeof fetch = fetch,
