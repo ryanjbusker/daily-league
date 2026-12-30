@@ -1,7 +1,7 @@
-# Daily League infrastructure.
-# This file describes the web service and Postgres database.
-# Creating those resources is a separate step for Gray. Do not treat this
-# file as a live deploy.
+# Daily League infrastructure for the Render workspace of ryanjbusker@gmail.com.
+# Base paid plans: web 0.5c-512mb, Postgres 0.1c-256mb.
+# Auth uses RENDER_EXTERNAL_URL until a custom domain exists.
+# Creating those resources is a separate step. Do not treat this file as a live deploy.
 
 databases:
   - name: daily-league-db

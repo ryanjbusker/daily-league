@@ -172,7 +172,7 @@ Raw and normalized scores are stored separately. A correction marks the old row 
 | `user_id` | text | References `user` |
 | `league_id` | uuid | References `leagues` |
 | `game_id` | uuid | References `games` |
-| `game_date` | date | The puzzle day. The timezone rule is still open. |
+| `game_date` | date | The league puzzle day in Central Time, `America/Chicago`. |
 | `raw_score` | numeric | The score the game displayed |
 | `normalized_score` | numeric | 0–100 |
 | `scoring_config_id` | uuid | References `scoring_configs` |

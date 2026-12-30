@@ -8,9 +8,11 @@ Gray chose Render for the whole stack: a Render web service runs the Next.js app
 
 That choice replaces the earlier Supabase and Vercel plan. Render already holds the database and the app in one workspace, the web service can use the database's private connection string, and one Blueprint can describe both resources. Secrets stay in Render environment variables and are read only on the server.
 
-`render.yaml` describes the web service and the database. It does not create them. The resources Gray still needs to create are listed in [OPEN_QUESTIONS.md](./OPEN_QUESTIONS.md).
+`render.yaml` describes the web service and the database. It does not create them. Daily League belongs in the Render workspace for `ryanjbusker@gmail.com`, named My Workspace. The Blueprint uses the base paid plans: web `0.5c-512mb` and Postgres `0.1c-256mb`. Until a custom domain exists, auth uses the Render URL from `RENDER_EXTERNAL_URL`.
 
-The web service binds to `0.0.0.0` and listens on `PORT`. The filesystem is ephemeral, so uploads and local files are not durable storage. Free web services spin down after inactivity, and free Postgres databases expire, so the Blueprint proposes the smallest paid plans for a permanent leaderboard. Those plans are a proposal until Gray confirms them.
+The web service binds to `0.0.0.0` and listens on `PORT`. The filesystem is ephemeral, so uploads and local files are not durable storage. Free web services spin down after inactivity, and free Postgres databases expire, so the Blueprint uses those paid plans.
+
+League game dates use Central Time, `America/Chicago`.
 
 ## Application
 
