@@ -109,18 +109,21 @@ export async function submitResult(input: {
   gameId: string;
   gameDate: string;
   rawScore: number;
-}): Promise<void> {
+  rawMetadata?: Record<string, unknown>;
+}): Promise<{ resultId: string; normalizedScore: number; formulaVersion: number }> {
   await requireMembership(input.userId, input.leagueId);
   assertGameDate(input.gameDate);
   const config = await activeGameConfig(input.leagueId, input.gameId);
   const scored = scoreRaw(input.rawScore, config);
 
   try {
-    await getPool().query(
+    const inserted = await getPool().query<{ id: string }>(
       `INSERT INTO game_results (
          user_id, league_id, game_id, game_date,
-         raw_score, normalized_score, scoring_config_id, formula_version, status
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')`,
+         raw_score, normalized_score, scoring_config_id, formula_version,
+         raw_metadata, status
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, 'active')
+       RETURNING id`,
       [
         input.userId,
         input.leagueId,
@@ -130,8 +133,14 @@ export async function submitResult(input: {
         scored.normalizedScore,
         config.scoring_config_id,
         scored.formulaVersion,
+        JSON.stringify(input.rawMetadata ?? {}),
       ],
     );
+    return {
+      resultId: inserted.rows[0].id,
+      normalizedScore: scored.normalizedScore,
+      formulaVersion: scored.formulaVersion,
+    };
   } catch (error) {
     if (
       typeof error === "object" &&
@@ -145,6 +154,22 @@ export async function submitResult(input: {
     }
     throw error;
   }
+}
+
+/** Score a raw value without writing — used by Quick submit preview. */
+export async function previewNormalizedScore(
+  userId: string,
+  leagueId: string,
+  gameId: string,
+  rawScore: number,
+): Promise<{ normalizedScore: number; formulaVersion: number }> {
+  await requireMembership(userId, leagueId);
+  const config = await activeGameConfig(leagueId, gameId);
+  const scored = scoreRaw(rawScore, config);
+  return {
+    normalizedScore: scored.normalizedScore,
+    formulaVersion: scored.formulaVersion,
+  };
 }
 
 export async function listMySubmissions(

@@ -1,5 +1,7 @@
+import { QuickSubmit } from "@/components/quick-submit";
 import { SubmitScoreForm } from "@/components/submit-score-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { isVisionConfigured } from "@/lib/ingest/vision";
 import { listLeagueGames } from "@/lib/leagues/service";
 import { leagueGameDate } from "@/lib/results/game-date";
 import { requireUser } from "@/lib/session";
@@ -25,30 +27,48 @@ export default async function SubmitPage({
       scoringKind: game.scoringKind,
     }));
   const today = leagueGameDate();
+  const visionEnabled = isVisionConfigured();
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Submit a score</CardTitle>
-        <CardDescription>
-          Enter the raw daily score. The league stores the normalized 0–100
-          score and the formula version used. Game dates use Central Time.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {games.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No games are enabled in this league yet.
-          </p>
-        ) : (
-          <SubmitScoreForm
-            leagueId={leagueId}
-            games={games}
-            today={today}
-            error={error}
-          />
-        )}
-      </CardContent>
-    </Card>
+    <div className="flex flex-col gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Quick submit</CardTitle>
+          <CardDescription>
+            Paste one or more share texts from Krillion, Noillirk, Fermi, MapTap,
+            or a custom game with a parser. Preview normalized scores, then
+            confirm all. Mobile-first — this is the main way to enter scores.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {games.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No games are enabled in this league yet.
+            </p>
+          ) : (
+            <QuickSubmit leagueId={leagueId} visionEnabled={visionEnabled} />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Manual entry</CardTitle>
+          <CardDescription>
+            Fallback when a share will not parse. Game dates use Central Time.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {games.length === 0 ? null : (
+            <SubmitScoreForm
+              leagueId={leagueId}
+              games={games}
+              today={today}
+              error={error}
+            />
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }

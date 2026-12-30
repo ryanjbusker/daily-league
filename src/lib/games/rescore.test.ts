@@ -14,6 +14,7 @@ const base: GameFormValues = {
   curveExponent: 1,
   minRaw: 0,
   maxRaw: 100,
+  parserMode: "none",
 };
 
 describe("scoringFormChanged", () => {

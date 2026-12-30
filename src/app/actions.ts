@@ -16,6 +16,17 @@ import {
 import type { ScoringApplyMode } from "@/lib/games/scoring-changed";
 import type { RescorePreview } from "@/lib/games/rescore-types";
 import {
+  linkIdentity,
+  unlinkIdentity,
+  verifyIdentityAsManager,
+} from "@/lib/ingest/identities";
+import { ingestMessage } from "@/lib/ingest/service";
+import type {
+  IdentityKind,
+  IngestParsedItem,
+  ParseFailure,
+} from "@/lib/ingest/types";
+import {
   createLeagueForOwner,
   joinLeagueByInvite,
   LeagueError,
@@ -289,4 +300,110 @@ export async function rescoreCurrentGameAction(
     }
     throw error;
   }
+}
+
+export async function previewQuickSubmitAction(input: {
+  leagueId: string;
+  text?: string;
+  images?: string[];
+}): Promise<{
+  error?: string;
+  ingestMessageId?: string;
+  items?: IngestParsedItem[];
+  failures?: ParseFailure[];
+}> {
+  const user = await requireUser();
+  try {
+    const result = await ingestMessage({
+      channel: "web",
+      userId: user.id,
+      leagueId: input.leagueId,
+      text: input.text ?? "",
+      images: input.images,
+      previewOnly: true,
+    });
+    return {
+      ingestMessageId: result.ingestMessageId,
+      items: result.items,
+      failures: result.failures,
+      error: result.errorMessage,
+    };
+  } catch (error) {
+    if (error instanceof LeagueError) return { error: messageOf(error) };
+    throw error;
+  }
+}
+
+export async function confirmQuickSubmitAction(input: {
+  leagueId: string;
+  ingestMessageId: string;
+  text: string;
+}): Promise<{
+  error?: string;
+  items?: IngestParsedItem[];
+  failures?: ParseFailure[];
+  createdCount?: number;
+}> {
+  const user = await requireUser();
+  try {
+    const result = await ingestMessage({
+      channel: "web",
+      userId: user.id,
+      leagueId: input.leagueId,
+      text: input.text,
+      previewOnly: false,
+    });
+    revalidateLeagueScorePaths(input.leagueId);
+    return {
+      items: result.items,
+      failures: result.failures,
+      createdCount: result.createdResultIds.length,
+      error:
+        result.createdResultIds.length === 0
+          ? result.errorMessage ?? "Nothing was submitted"
+          : undefined,
+    };
+  } catch (error) {
+    if (error instanceof LeagueError) return { error: messageOf(error) };
+    throw error;
+  }
+}
+
+export async function linkIdentityAction(formData: FormData) {
+  const user = await requireUser();
+  const kind = String(formData.get("kind") ?? "") as IdentityKind;
+  try {
+    await linkIdentity(user.id, kind, String(formData.get("value") ?? ""));
+  } catch (error) {
+    redirectWithError("/leagues", error);
+  }
+  revalidatePath("/leagues");
+  redirect("/leagues");
+}
+
+export async function unlinkIdentityAction(formData: FormData) {
+  const user = await requireUser();
+  try {
+    await unlinkIdentity(user.id, String(formData.get("identityId") ?? ""));
+  } catch (error) {
+    redirectWithError("/leagues", error);
+  }
+  revalidatePath("/leagues");
+  redirect("/leagues");
+}
+
+export async function verifyIdentityAction(formData: FormData) {
+  const user = await requireUser();
+  const leagueId = String(formData.get("leagueId") ?? "");
+  try {
+    await verifyIdentityAsManager(
+      user.id,
+      leagueId,
+      String(formData.get("identityId") ?? ""),
+    );
+  } catch (error) {
+    redirectWithError(`/leagues/${leagueId}/manage`, error);
+  }
+  revalidatePath(`/leagues/${leagueId}/manage`);
+  redirect(`/leagues/${leagueId}/manage`);
 }

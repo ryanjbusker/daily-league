@@ -61,4 +61,7 @@ npx vitest run src/lib/league-play.integration.test.ts
 echo "Running rescore integration tests against migrated DB..."
 npx vitest run src/lib/games/rescore.integration.test.ts
 
+echo "Running ingest integration tests against migrated DB..."
+npx vitest run src/lib/ingest/ingest.integration.test.ts
+
 echo "All migration integration checks passed."

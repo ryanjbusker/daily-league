@@ -105,6 +105,7 @@ export const games = pgTable(
     description: text("description").notNull(),
     url: text("url"),
     inputKind: text("input_kind").notNull().default("number"),
+    parserConfig: jsonb("parser_config").notNull().default({}),
     active: boolean("active").notNull().default(true),
     ...timestamps,
   },
@@ -294,6 +295,53 @@ export const resultScoreHistory = pgTable(
   (table) => [
     index("result_score_history_result_id_idx").on(table.resultId),
     index("result_score_history_league_game_idx").on(table.leagueId, table.gameId),
+  ],
+);
+
+export const linkedIdentities = pgTable(
+  "linked_identities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    value: text("value").notNull(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verifiedBy: text("verified_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    ...timestamps,
+  },
+  (table) => [index("linked_identities_user_id_idx").on(table.userId)],
+);
+
+export const ingestMessages = pgTable(
+  "ingest_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    channel: text("channel").notNull(),
+    senderKind: text("sender_kind"),
+    senderValue: text("sender_value"),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    leagueId: uuid("league_id").references(() => leagues.id, {
+      onDelete: "set null",
+    }),
+    rawText: text("raw_text"),
+    imageRefs: jsonb("image_refs").notNull().default([]),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    externalId: text("external_id"),
+    status: text("status").notNull().default("received"),
+    parseOutcome: jsonb("parse_outcome").notNull().default({}),
+    createdResultIds: uuid("created_result_ids").array().notNull().default([]),
+    errorMessage: text("error_message"),
+    ...timestamps,
+  },
+  (table) => [
+    index("ingest_messages_league_received_idx").on(table.leagueId, table.receivedAt),
+    index("ingest_messages_status_idx").on(table.status, table.receivedAt),
   ],
 );
 

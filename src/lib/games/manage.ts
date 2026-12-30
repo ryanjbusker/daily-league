@@ -2,10 +2,12 @@ import "server-only";
 
 import {
   gameFormSchema,
+  gameFormToParserConfig,
   gameFormToScoringConfig,
   slugifyGameName,
   type GameFormValues,
 } from "@/lib/games/game-form-schema";
+import type { ParserConfig } from "@/lib/ingest/types";
 import { rescoreResultsInTransaction } from "@/lib/games/rescore";
 import {
   configsEqual,
@@ -98,9 +100,16 @@ async function latestConfigRow(gameId: string) {
 
 function formDefaultsFromConfig(
   config: ScoringConfig,
-  meta: { name: string; description: string; url: string | null; weight: string },
+  meta: {
+    name: string;
+    description: string;
+    url: string | null;
+    weight: string;
+    parserConfig?: ParserConfig;
+  },
 ): GameFormValues {
   const scoringKind = scoringKindFromConfig(config);
+  const parser = meta.parserConfig ?? {};
   const defaults: GameFormValues = {
     name: meta.name,
     description: meta.description,
@@ -114,6 +123,20 @@ function formDefaultsFromConfig(
     worst: config.params?.worst ?? config.maxRaw,
     bestTime: formatSecondsAsTime(config.minRaw),
     worstTime: formatSecondsAsTime(config.maxRaw),
+    parserMode:
+      parser && "mode" in parser && parser.mode === "regex" ? "regex" : "none",
+    parserPattern:
+      parser && "mode" in parser && parser.mode === "regex"
+        ? parser.pattern
+        : "",
+    parserHeader:
+      parser && "mode" in parser && parser.mode === "regex"
+        ? parser.header ?? ""
+        : "",
+    parserPuzzleEpoch:
+      parser && "mode" in parser && parser.mode === "regex"
+        ? parser.puzzleEpoch ?? ""
+        : "",
   };
   return gameFormSchema.parse(defaults);
 }
@@ -215,6 +238,7 @@ export async function getGameEditorModel(
     url: string | null;
     inputKind: InputKind;
     leagueId: string | null;
+    parserConfig: ParserConfig;
     active: boolean;
     weight: string;
     pinnedConfigId: string | null;
@@ -226,6 +250,7 @@ export async function getGameEditorModel(
        games.url,
        games.input_kind AS "inputKind",
        games.league_id AS "leagueId",
+       COALESCE(games.parser_config, '{}'::jsonb) AS "parserConfig",
        league_games.active,
        league_games.weight::text AS weight,
        league_games.scoring_config_id AS "pinnedConfigId"
@@ -289,6 +314,7 @@ export async function getGameEditorModel(
       description: row.description,
       url: row.url,
       weight: row.weight,
+      parserConfig: row.parserConfig,
     }),
     versions: versions.rows,
   };
@@ -330,6 +356,7 @@ export async function createLeagueGame(
 
   const values = gameFormSchema.parse(rawValues);
   const { config, inputKind } = gameFormToScoringConfig(values, 1);
+  const parserConfig = gameFormToParserConfig(values);
   const slug = await uniqueLeagueSlug(leagueId, values.name);
 
   const pool = getPool();
@@ -337,8 +364,8 @@ export async function createLeagueGame(
   try {
     await client.query("BEGIN");
     const game = await client.query<{ id: string }>(
-      `INSERT INTO games (league_id, slug, name, description, url, input_kind, active)
-       VALUES ($1, $2, $3, $4, $5, $6, true)
+      `INSERT INTO games (league_id, slug, name, description, url, input_kind, parser_config, active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, true)
        RETURNING id`,
       [
         leagueId,
@@ -347,6 +374,7 @@ export async function createLeagueGame(
         values.description,
         values.url,
         inputKind,
+        JSON.stringify(parserConfig),
       ],
     );
     const gameId = game.rows[0].id;
@@ -405,15 +433,25 @@ export async function updateLeagueGame(
     await client.query("BEGIN");
 
     if (!editor.isCatalog) {
+      const parserConfig = gameFormToParserConfig(values);
       await client.query(
         `UPDATE games
          SET name = $3,
              description = $4,
              url = $5,
              input_kind = $6,
+             parser_config = $7::jsonb,
              updated_at = now()
          WHERE id = $1 AND league_id = $2`,
-        [gameId, leagueId, values.name, values.description, values.url, inputKind],
+        [
+          gameId,
+          leagueId,
+          values.name,
+          values.description,
+          values.url,
+          inputKind,
+          JSON.stringify(parserConfig),
+        ],
       );
     }
 

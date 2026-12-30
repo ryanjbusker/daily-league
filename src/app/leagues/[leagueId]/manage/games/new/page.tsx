@@ -21,6 +21,10 @@ const defaults: GameFormValues = {
   worst: 1000,
   bestTime: "0:30",
   worstTime: "5:00",
+  parserMode: "none",
+  parserPattern: "",
+  parserHeader: "",
+  parserPuzzleEpoch: "",
 };
 
 export default async function NewGamePage({
