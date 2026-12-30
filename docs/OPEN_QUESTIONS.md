@@ -1,6 +1,8 @@
 # Open questions
 
-Nothing in this list has been created on Render. Gray needs to decide these before the app can be provisioned or the scoring curves can be treated as final.
+Nothing in this list has been created on Render. Gray needs to decide these before the app can be provisioned.
+
+Gray confirmed the four scoring formulas on 29 December 2026: Krillion `raw / 700 * 100`, Noillirk `raw / 2500 * 100`, the Fermi log map, and MapTap `raw / 1000 * 100`.
 
 ## Render setup
 
@@ -27,16 +29,10 @@ Nothing in this list has been created on Render. Gray needs to decide these befo
 15. Who may correct a submitted score, and does a correction need the league owner's approval?
 16. Do archive or practice puzzles count? The current proposal counts only the daily puzzle.
 
-## Scoring curves
+## Scoring
 
-These formulas are proposals. They are implemented so the examples can be checked, and they should not be treated as final until Gray confirms them.
-
-17. Krillion: keep the linear map `raw / 700 * 100`? Typical scores sit well below 700, so linear league scores will cluster. No difficulty curve has been invented.
-18. Noillirk: keep the linear map `raw / 2500 * 100`?
-19. Fermi: confirm the log map of the displayed multiplier, with 1.00 → 100 and 1000 → 0. A linear map of that multiplier would squash ordinary days near 100. The brief's `0.92 → 92` example is a closeness illustration, not a Fermi score.
-20. MapTap: keep the linear map of the displayed Daily total, `raw / 1000 * 100`? Daily scores cluster high. The league should use the displayed total and should not recompute distances.
-21. Should a Krillion day whose achievable ceiling is below 700 still be scored against 700? Some secondary reports say a day can lack a 100-point answer. That claim is not on the official FAQ.
+17. Should a Krillion day whose achievable ceiling is below 700 still be scored against 700? Some secondary reports say a day can lack a 100-point answer. That claim is not on the official FAQ. The confirmed formula still uses 700.
 
 ## Later storage
 
-22. Avatar images cannot live on the web service disk. Where should they be stored when profiles are built?
+18. Avatar images cannot live on the web service disk. Where should they be stored when profiles are built?

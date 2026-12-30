@@ -3,7 +3,7 @@ import { ScoringError } from "../types";
 
 /**
  * League mapping for Krillion's displayed daily total.
- * Theoretical range is 0–700. The linear map is a proposal, not a measured curve.
+ * Theoretical range is 0–700. The linear map is the confirmed league curve.
  */
 export const krillionScoring: ScoringConfig = {
   formulaVersion: 1,

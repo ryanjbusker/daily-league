@@ -59,7 +59,7 @@ Better Auth uses the owner connection. Auth tables are not league-scoped. They a
 
 Each game's raw score is stored separately from the 0–100 league score. The scoring engine lives in `src/lib/scoring` and does not depend on leaderboard code. A new game can be added with a config. Leaderboard math averages normalized scores and does not name individual games.
 
-Proposed formulas are in [SCORING_SPEC.md](./SCORING_SPEC.md). They are not final until Gray confirms them.
+The confirmed formulas are in [SCORING_SPEC.md](./SCORING_SPEC.md). Gray accepted those four curves on 29 December 2026.
 
 Missing submissions are omitted from the average. They are not scored as zero. Participation is tracked separately. The league does not use placement points or Elo.
 

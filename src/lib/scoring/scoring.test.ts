@@ -48,7 +48,7 @@ describe("linear scoring", () => {
   });
 });
 
-describe("game proposals", () => {
+describe("confirmed game formulas", () => {
   it("maps Noillirk's official worked Daily total", () => {
     expect(scoreGame("noillirk", 1015).normalizedScore).toBe(40.6);
     expect(scoreGame("noillirk", 0).normalizedScore).toBe(0);

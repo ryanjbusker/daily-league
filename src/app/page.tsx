@@ -12,28 +12,28 @@ const examples = [
     slug: "krillion",
     name: "Krillion",
     rawLabel: "440 of 700",
-    detail: "Linear proposal. Higher displayed totals are better.",
+    detail: "Linear map. Higher displayed totals are better.",
     score: scoreGame("krillion", 440).normalizedScore,
   },
   {
     slug: "noillirk",
     name: "Noillirk",
     rawLabel: "1,015 of 2,500",
-    detail: "Linear proposal using the official Daily point total.",
+    detail: "Linear map of the official Daily point total.",
     score: scoreGame("noillirk", 1015).normalizedScore,
   },
   {
     slug: "fermi",
     name: "Fermi",
     rawLabel: "1.00× perfect day",
-    detail: "Proposed log map of the displayed multiplier. Lower is better.",
+    detail: "Log map of the displayed multiplier. Lower is better.",
     score: scoreGame("fermi", 1).normalizedScore,
   },
   {
     slug: "maptap",
     name: "MapTap",
     rawLabel: "845 of 1,000",
-    detail: "Linear proposal using the displayed Daily total.",
+    detail: "Linear map of the displayed Daily total.",
     score: scoreGame("maptap", 845).normalizedScore,
   },
 ] as const;
@@ -79,7 +79,7 @@ export default function Home() {
           <CardTitle>What these numbers are</CardTitle>
           <CardDescription>
             League scores run from 0 to 100 and reward the raw result, not
-            finishing place. The curves above are proposals for Gray to confirm.
+            finishing place. Gray confirmed the four curves above.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-sm leading-6 text-muted-foreground">

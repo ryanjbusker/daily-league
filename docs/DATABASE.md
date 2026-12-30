@@ -113,7 +113,7 @@ A game can gain a new formula version without rewriting old results. Each result
 | `effective_from` | timestamptz | |
 | `created_at` | timestamptz | |
 
-Version 1 seeds match the proposals in [SCORING_SPEC.md](./SCORING_SPEC.md):
+Version 1 seeds match the confirmed formulas in [SCORING_SPEC.md](./SCORING_SPEC.md):
 
 | Game | Formula | Range |
 | --- | --- | --- |

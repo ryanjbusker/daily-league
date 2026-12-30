@@ -6,7 +6,7 @@ League scores run from 0 to 100. They reward the raw result of a daily puzzle. T
 
 Each game keeps its raw score and its normalized score. A later formula change gets a new `scoring_configs` version. Old results keep the version that scored them.
 
-This spec separates what the games publish from what Daily League proposes. Proposed curves are implemented so they can be checked. They are not final until Gray confirms them. No curve was fitted to this friend group. Typical scores are not treated as the maximum.
+This spec separates what the games publish from the league formulas. Gray confirmed the four league formulas on 29 December 2026. No curve was fitted to this friend group. Typical scores are not treated as the maximum.
 
 ## Shared rules
 
@@ -53,11 +53,11 @@ There is no official public score distribution.
 
 A small DLEs.io tracker for late November and December 2026 showed a 14-day average around 309, with day averages roughly from 185 to 420. Reddit self-reports often sit around 250–350. Those samples are not a calibration set.
 
-A secondary claim says some days have no 100-point answer, so the achievable ceiling can be below 700. That claim is not official. The league proposal still uses 700 unless Gray decides otherwise.
+A secondary claim says some days have no 100-point answer, so the achievable ceiling can be below 700. That claim is not official. The confirmed formula still uses 700 unless Gray decides otherwise.
 
-### Proposed league formula
+### League formula
 
-Linear, higher is better, minimum 0, maximum 700:
+Confirmed. Linear, higher is better, minimum 0, maximum 700:
 
 ```text
 normalized = raw / 700 * 100
@@ -65,7 +65,7 @@ normalized = raw / 700 * 100
 
 Example: 440 / 700 * 100 = 62.857…, stored as 62.86.
 
-This does not invent a difficulty curve. Because typical scores sit well below 700, linear league scores will cluster. Gray should confirm whether that is acceptable.
+This does not invent a difficulty curve. Because typical scores sit well below 700, linear league scores will cluster. Gray accepted that linear map.
 
 Confidence: high on format, maximum, and direction. Medium-high on the tier integers.
 
@@ -98,9 +98,9 @@ Later December rows on that page showed zero averages and look unclosed. Those z
 
 A secondary claim says about 6% of players score 2,000 or more on one day. That is not an official distribution.
 
-### Proposed league formula
+### League formula
 
-Linear, higher is better, minimum 0, maximum 2,500:
+Confirmed. Linear, higher is better, minimum 0, maximum 2,500:
 
 ```text
 normalized = raw / 2500 * 100
@@ -150,11 +150,11 @@ The scoring engine still implements that closeness example, as `0.92 → 92.00`,
 
 There is no official public distribution. A secondary KeepScore note says under 1.5× is usually a strong day, within 2× on all three is a good day, and one personal sample average was 2.1. That is not a calibration set.
 
-### Proposed league formula
+### League formula
 
-The raw score is multiplicative, and the game's own chart is logarithmic. A linear map of a 1–1,000 multiplier would put ordinary days near 100. A reciprocal such as `100 / raw` would make a day within 2× look like 50.
+Confirmed. The raw score is multiplicative, and the game's own chart is logarithmic. A linear map of a 1–1,000 multiplier would put ordinary days near 100. A reciprocal such as `100 / raw` would make a day within 2× look like 50.
 
-Proposed league map, lower is better, perfect 1, worst 1,000:
+League map, lower is better, perfect 1, worst 1,000:
 
 ```text
 normalized = 100 * (1 - log10(clamp(raw, 1, 1000)) / log10(1000))
@@ -169,7 +169,7 @@ normalized = 100 * (1 - log10(clamp(raw, 1, 1000)) / log10(1000))
 | 100 | 33.33 |
 | 1,000 | 0.00 |
 
-This curve is a league proposal. It is not a mechanic Fermi itself uses. Gray needs to confirm it.
+This curve is a league formula. It is not a mechanic Fermi itself uses. Gray confirmed it.
 
 Confidence: high on the ratio, the lower-is-better direction, the geometric mean, and the 1,000 cap, from the live client. The official prose only says "average."
 
@@ -210,9 +210,9 @@ withFloor(raw, floor) = max(raw, min(floor + raw / 100 * (100 - floor), 80))
 
 An official home snapshot from search on 29 December 2026 showed 319,035 players, a global average of 845, and 774 perfects. A later fetch showed placeholders while the page loaded. 845 is a one-day snapshot, not a permanent average. Achievements start at 800. One shared result of 983 was claimed as better than 98% of players that day. That claim is anecdotal.
 
-### Proposed league formula
+### League formula
 
-Players submit the displayed Daily total from 0 to 1,000. The league does not recompute distance, floors, or weights.
+Confirmed. Players submit the displayed Daily total from 0 to 1,000. The league does not recompute distance, floors, or weights.
 
 ```text
 normalized = raw / 1000 * 100
@@ -220,7 +220,7 @@ normalized = raw / 1000 * 100
 
 Example: 845 / 1,000 * 100 = 84.50.
 
-No curve was invented to spread the high end. Daily scores cluster high, and Gray should confirm the linear map.
+No curve was invented to spread the high end. Daily scores cluster high, and Gray accepted the linear map.
 
 Confidence: high on the official FAQ anchors, weights, floors, 23 km line, and chart formula.
 
