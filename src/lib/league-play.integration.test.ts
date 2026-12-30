@@ -45,17 +45,24 @@ async function resetPlayData() {
   await pool.query("DELETE FROM score_corrections");
   await pool.query("DELETE FROM game_results");
   await pool.query("DELETE FROM league_games");
+  // League-owned games cascade from leagues, but scoring_configs are ON DELETE RESTRICT.
+  await pool.query(
+    `DELETE FROM scoring_configs
+     WHERE game_id IN (SELECT id FROM games WHERE league_id IS NOT NULL)`,
+  );
+  await pool.query("DELETE FROM games WHERE league_id IS NOT NULL");
   await pool.query("DELETE FROM league_members");
   await pool.query("DELETE FROM leagues");
   await pool.query("DELETE FROM profiles");
   await pool.query('DELETE FROM "user"');
 }
 
-describe("league play workflows", () => {
-  beforeAll(async () => {
-    await pool.query("SELECT 1");
-  });
+const hasDatabase = await pool
+  .query("SELECT 1")
+  .then(() => true)
+  .catch(() => false);
 
+describe.skipIf(!hasDatabase)("league play workflows", () => {
   beforeEach(async () => {
     delete process.env.OWNER_EMAIL;
     await resetPlayData();

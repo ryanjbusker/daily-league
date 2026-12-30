@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:migrations": "bash scripts/run-migration-integration.sh",
     "db:migrate": "tsx scripts/migrate.ts"
   },
   "dependencies": {
