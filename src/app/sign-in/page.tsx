@@ -1,5 +1,6 @@
 import { AuthForm } from "@/components/auth-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { isGoogleOAuthConfigured } from "@/lib/auth/google";
 
 export default function SignInPage() {
   return (
@@ -10,7 +11,7 @@ export default function SignInPage() {
           <CardDescription>Use the email and password for your league account.</CardDescription>
         </CardHeader>
         <CardContent>
-          <AuthForm mode="sign-in" />
+          <AuthForm mode="sign-in" googleEnabled={isGoogleOAuthConfigured()} />
         </CardContent>
       </Card>
     </main>

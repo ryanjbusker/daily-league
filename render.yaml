@@ -26,3 +26,9 @@ services:
       # create the first account and become owner of the first league.
       - key: OWNER_EMAIL
         value: ryanjbusker@gmail.com
+      # Optional Google OAuth. Set in the Dashboard; leave unset to hide the button.
+      # Redirect URI: https://daily-league.onrender.com/api/auth/callback/google
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

@@ -1,5 +1,6 @@
 import { AuthForm } from "@/components/auth-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { isGoogleOAuthConfigured } from "@/lib/auth/google";
 
 export default function SignUpPage() {
   return (
@@ -12,7 +13,7 @@ export default function SignUpPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <AuthForm mode="sign-up" />
+          <AuthForm mode="sign-up" googleEnabled={isGoogleOAuthConfigured()} />
         </CardContent>
       </Card>
     </main>

@@ -2,13 +2,25 @@ import "server-only";
 
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import {
+  addOAuthServerContext,
+  APIError,
+  createAuthMiddleware,
+  getOAuthState,
+} from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { isGoogleOAuthConfigured } from "@/lib/auth/google";
 import {
   assertSignupAllowed,
   consumeSignupInvite,
   SignupError,
 } from "@/lib/auth/invite";
+import {
+  assertInviteReadyForOAuthSignUp,
+  assertOAuthNewUserAllowed,
+  inviteCodeFromRequest,
+  readOAuthInviteCode,
+} from "@/lib/auth/oauth-invite";
 import { getDb, isDatabaseConfigured } from "@/lib/db/client";
 import { authSchema, profiles } from "@/lib/db/schema";
 import { ensureBootstrapLeague, joinLeagueByInvite } from "@/lib/leagues/service";
@@ -56,8 +68,20 @@ function usernameFromUser(name: string, email: string, id: string): string {
   return `${slug || "player"}-${id.slice(0, 6)}`;
 }
 
+function googleSocialProvider() {
+  if (!isGoogleOAuthConfigured()) return undefined;
+  return {
+    clientId: process.env.GOOGLE_CLIENT_ID!.trim(),
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET!.trim(),
+    // Existing users can sign in without requestSignUp. New users must come
+    // from the sign-up page with requestSignUp: true (and an invite when needed).
+    disableImplicitSignUp: true,
+  };
+}
+
 function createAuth() {
   const db = getDb();
+  const google = googleSocialProvider();
   return betterAuth({
     baseURL: authBaseUrl(),
     trustedOrigins: trustedOrigins(),
@@ -71,28 +95,88 @@ function createAuth() {
       // No email provider yet. Password reset stays off until Resend is wired
       // through src/lib/email.
     },
+    ...(google
+      ? {
+          socialProviders: { google },
+          account: {
+            accountLinking: {
+              enabled: true,
+              trustedProviders: ["google"],
+              // Password accounts are not email-verified (no mailer yet). Allow
+              // Google with a matching verified email to link onto that account.
+              requireLocalEmailVerified: false,
+            },
+          },
+        }
+      : {}),
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== "/sign-up/email") return;
-        const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
-        const inviteHeader =
-          ctx.headers?.get("x-daily-league-invite") ??
-          ctx.request?.headers.get("x-daily-league-invite") ??
-          "";
-        const inviteBody =
-          typeof ctx.body?.inviteCode === "string" ? ctx.body.inviteCode : "";
-        try {
-          await assertSignupAllowed(email, inviteHeader || inviteBody || null);
-        } catch (error) {
-          const message =
-            error instanceof SignupError ? error.message : "Signup is invite-only";
-          throw new APIError("BAD_REQUEST", { message });
+        if (ctx.path === "/sign-up/email") {
+          const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
+          const inviteHeader =
+            ctx.headers?.get("x-daily-league-invite") ??
+            ctx.request?.headers.get("x-daily-league-invite") ??
+            "";
+          const inviteBody =
+            typeof ctx.body?.inviteCode === "string" ? ctx.body.inviteCode : "";
+          try {
+            await assertSignupAllowed(email, inviteHeader || inviteBody || null);
+          } catch (error) {
+            const message =
+              error instanceof SignupError ? error.message : "Signup is invite-only";
+            throw new APIError("BAD_REQUEST", { message });
+          }
+          return;
+        }
+
+        if (ctx.path === "/sign-in/social") {
+          const inviteCode = inviteCodeFromRequest({
+            header:
+              ctx.headers?.get("x-daily-league-invite") ??
+              ctx.request?.headers.get("x-daily-league-invite"),
+            additionalData: ctx.body?.additionalData,
+          });
+          if (inviteCode) {
+            await addOAuthServerContext({ inviteCode });
+          }
+          if (ctx.body?.requestSignUp === true) {
+            try {
+              await assertInviteReadyForOAuthSignUp(inviteCode);
+            } catch (error) {
+              const message =
+                error instanceof SignupError
+                  ? error.message
+                  : "Signup is invite-only";
+              throw new APIError("BAD_REQUEST", { message });
+            }
+          }
         }
       }),
     },
     databaseHooks: {
       user: {
         create: {
+          before: async (user) => {
+            // Email/password sign-up is already gated in hooks.before.
+            // OAuth new-user creates run during /callback/:id with OAuth state.
+            const oauthState = await getOAuthState();
+            if (!oauthState) return;
+
+            const inviteCode = readOAuthInviteCode(oauthState.serverContext);
+            try {
+              await assertOAuthNewUserAllowed(
+                user.email,
+                Boolean(user.emailVerified),
+                inviteCode,
+              );
+            } catch (error) {
+              const message =
+                error instanceof SignupError
+                  ? error.message
+                  : "Signup is invite-only";
+              throw new APIError("BAD_REQUEST", { message });
+            }
+          },
           after: async (user) => {
             await db.insert(profiles).values({
               userId: user.id,
