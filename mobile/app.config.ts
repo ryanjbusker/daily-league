@@ -18,7 +18,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     supportsTablet: false,
     bundleIdentifier: BUNDLE_ID,
-    buildNumber: "6",
+    buildNumber: "7",
     deploymentTarget: "16.4",
     usesAppleSignIn: false,
     infoPlist: {
@@ -85,19 +85,27 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           { type: "image", max: 3 },
           { type: "url", max: 1 },
         ],
+        // Safari / in-app browser webpage shares need this to enable
+        // NSExtensionActivationSupportsWebPageWithMaxCount and to extract
+        // title/url/selection into preprocessingResults.
+        preprocessingFile: "./preprocessing.js",
         backgroundColor: {
           red: 26,
           green: 26,
           blue: 26,
           alpha: 0.96,
         },
-        height: 320,
+        height: 360,
         excludedPackages: [
           "expo-dev-client",
           "expo-splash-screen",
           "expo-updates",
           "expo-font",
           "expo-router",
+          // Keychain from the extension (without a shared access group) is a
+          // common blank-screen crash; we read the App Group token file instead.
+          "expo-secure-store",
+          "expo-web-browser",
         ],
       },
     ],

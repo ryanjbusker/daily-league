@@ -12,15 +12,25 @@ import {
   View,
 } from "react-native";
 
-import { fileUriToDataUrl } from "./src/lib/api";
-import { getApiToken } from "./src/lib/auth-token";
-import { api } from "./src/lib/client";
+import { createApiClient, fileUriToDataUrl } from "./src/lib/api";
+import { ShareExtensionErrorBoundary } from "./src/lib/share-extension/ErrorBoundary";
+import {
+  parseShareExtensionProps,
+  urlOnlyHelpMessage,
+} from "./src/lib/share-extension/parse-initial-props";
+import {
+  readShareExtensionToken,
+  shareExtensionApiBaseUrl,
+} from "./src/lib/share-extension/read-token";
 import type { ShareOutcome } from "./src/lib/types";
 import { colors, radii } from "./src/theme/colors";
 
-export default function ShareExtension(props: InitialProps) {
+type Phase = "loading" | "submitting" | "done";
+
+function ShareExtensionInner(props: InitialProps) {
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [preview, setPreview] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ShareOutcome | null>(null);
-  const [busy, setBusy] = useState(true);
   const [undoBusy, setUndoBusy] = useState(false);
   const [undone, setUndone] = useState(false);
   const started = useRef(false);
@@ -29,24 +39,73 @@ export default function ShareExtension(props: InitialProps) {
     if (started.current) return;
     started.current = true;
     void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once with initial share props
   }, []);
 
   async function run() {
-    setBusy(true);
+    setPhase("loading");
+    setOutcome(null);
+
+    let parsed;
     try {
-      const token = await getApiToken();
+      parsed = parseShareExtensionProps(props);
+    } catch (err) {
+      setOutcome({
+        kind: "error",
+        title: "Couldn't read this share",
+        detail: err instanceof Error ? err.message : "Invalid share payload",
+        createdResultIds: [],
+      });
+      setPhase("done");
+      return;
+    }
+
+    const previewText =
+      parsed.text?.slice(0, 160) ||
+      parsed.url ||
+      (parsed.images.length ? `${parsed.images.length} image(s)` : null);
+    setPreview(previewText);
+
+    if (parsed.empty) {
+      setOutcome({
+        kind: "couldnt_read",
+        title: "Nothing to submit",
+        detail:
+          "No text, link, or image came through. Try Share again from the game’s result screen.",
+        createdResultIds: [],
+      });
+      setPhase("done");
+      return;
+    }
+
+    if (parsed.urlOnly) {
+      setOutcome({
+        kind: "couldnt_read",
+        title: "No score text found",
+        detail: urlOnlyHelpMessage(parsed),
+        createdResultIds: [],
+      });
+      setPhase("done");
+      return;
+    }
+
+    try {
+      const token = await readShareExtensionToken();
       if (!token) {
         setOutcome({
           kind: "not_connected",
           title: "Not connected",
-          detail: "Open Daily League and paste a personal API token first.",
+          detail: "Sign in in the Daily League app first.",
           createdResultIds: [],
         });
+        setPhase("done");
         return;
       }
 
+      setPhase("submitting");
+
       const imageDataUrls: string[] = [];
-      for (const uri of props.images ?? []) {
+      for (const uri of parsed.images) {
         try {
           imageDataUrls.push(await fileUriToDataUrl(uri));
         } catch {
@@ -54,14 +113,26 @@ export default function ShareExtension(props: InitialProps) {
         }
       }
 
-      const result = await api.submitShare({
-        text: props.text,
-        url: props.url,
+      const client = createApiClient({
+        baseUrl: shareExtensionApiBaseUrl(),
+        getToken: async () => token,
+      });
+
+      const result = await client.submitShare({
+        text: parsed.text,
+        url: parsed.url,
         images: imageDataUrls,
       });
       setOutcome(result);
+    } catch (err) {
+      setOutcome({
+        kind: "error",
+        title: "Couldn't submit",
+        detail: err instanceof Error ? err.message : "Unknown error",
+        createdResultIds: [],
+      });
     } finally {
-      setBusy(false);
+      setPhase("done");
       try {
         await clearAppGroupContainer();
       } catch {
@@ -74,7 +145,21 @@ export default function ShareExtension(props: InitialProps) {
     if (!outcome?.createdResultIds.length || undone) return;
     setUndoBusy(true);
     try {
-      const ok = await api.undoResults(outcome.createdResultIds);
+      const token = await readShareExtensionToken();
+      if (!token) {
+        setOutcome({
+          ...outcome,
+          detail:
+            (outcome.detail ? `${outcome.detail} · ` : "") +
+            "Sign in in the Daily League app first.",
+        });
+        return;
+      }
+      const client = createApiClient({
+        baseUrl: shareExtensionApiBaseUrl(),
+        getToken: async () => token,
+      });
+      const ok = await client.undoResults(outcome.createdResultIds);
       if (ok) {
         setUndone(true);
       } else {
@@ -85,10 +170,19 @@ export default function ShareExtension(props: InitialProps) {
             "Undo is not available on the server yet.",
         });
       }
+    } catch (err) {
+      setOutcome({
+        ...outcome,
+        detail:
+          (outcome.detail ? `${outcome.detail} · ` : "") +
+          (err instanceof Error ? err.message : "Undo failed"),
+      });
     } finally {
       setUndoBusy(false);
     }
   }
+
+  const busy = phase === "loading" || phase === "submitting";
 
   return (
     <View style={styles.root}>
@@ -100,8 +194,13 @@ export default function ShareExtension(props: InitialProps) {
         <View style={styles.center}>
           <ActivityIndicator color={colors.foreground} />
           <Text style={styles.muted} allowFontScaling={false}>
-            Submitting…
+            {phase === "loading" ? "Reading share…" : "Submitting…"}
           </Text>
+          {preview ? (
+            <Text style={styles.preview} allowFontScaling={false}>
+              {preview}
+            </Text>
+          ) : null}
         </View>
       ) : outcome ? (
         <View style={styles.result}>
@@ -142,8 +241,32 @@ export default function ShareExtension(props: InitialProps) {
             </Pressable>
           </View>
         </View>
-      ) : null}
+      ) : (
+        <View style={styles.result}>
+          <Text style={styles.title} allowFontScaling={false}>
+            Nothing to show
+          </Text>
+          <Text style={styles.detail} allowFontScaling={false}>
+            Close and try sharing again from the game.
+          </Text>
+          <View style={styles.actions}>
+            <Pressable style={styles.btn} onPress={() => close()}>
+              <Text style={styles.btnText} allowFontScaling={false}>
+                Done
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </View>
+  );
+}
+
+export default function ShareExtension(props: InitialProps) {
+  return (
+    <ShareExtensionErrorBoundary>
+      <ShareExtensionInner {...props} />
+    </ShareExtensionErrorBoundary>
   );
 }
 
@@ -163,6 +286,14 @@ const styles = StyleSheet.create({
   },
   center: { alignItems: "center", gap: 12, marginTop: 24 },
   muted: { color: colors.mutedForeground, fontSize: 14 },
+  preview: {
+    color: colors.mutedForeground,
+    fontSize: 12,
+    lineHeight: 16,
+    textAlign: "center",
+    marginTop: 4,
+    paddingHorizontal: 8,
+  },
   result: { gap: 8 },
   title: {
     color: colors.foreground,
