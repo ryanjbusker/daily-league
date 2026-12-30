@@ -1,12 +1,23 @@
 import "server-only";
 
 import { getPool } from "@/lib/db/client";
-import { requireMembership } from "@/lib/leagues/service";
+import { LeagueError, requireMembership } from "@/lib/leagues/service";
 import { weightedAverage } from "@/lib/leaderboard/average";
+import {
+  daysInclusive,
+  resolveLeaderboardWindow,
+  type LeaderboardRange,
+} from "@/lib/leaderboard/range";
 import { leagueGameDate } from "@/lib/results/game-date";
 import { participationRate } from "@/lib/statistics/participation";
 
 export { formatWeightBadge } from "@/lib/leaderboard/average";
+export {
+  daysInclusive,
+  parseLeaderboardRange,
+  resolveLeaderboardWindow,
+  type LeaderboardRange,
+} from "@/lib/leaderboard/range";
 
 export interface LeaderboardGameWeight {
   gameId: string;
@@ -28,38 +39,45 @@ export interface LeaderboardResult {
   rows: LeaderboardRow[];
   /** Current league_games weights — applied at read time, never snapshotted on results. */
   games: LeaderboardGameWeight[];
-}
-
-function chicagoDate(value: Date): string {
-  return leagueGameDate(value);
-}
-
-function daysInclusive(start: string, end: string): number {
-  const startMs = Date.parse(`${start}T00:00:00Z`);
-  const endMs = Date.parse(`${end}T00:00:00Z`);
-  return Math.floor((endMs - startMs) / 86_400_000) + 1;
+  range: LeaderboardRange;
+  startDate: string;
+  endDate: string;
 }
 
 /**
- * Overall leaderboard. Weights always come from the current league_games.weight
- * at read time. Per-game normalized scores are stored on results and are not
- * affected by weight changes — only the overall average is.
+ * Overall (or per-game) leaderboard. Weights always come from the current
+ * league_games.weight at read time. Per-game normalized scores are stored on
+ * results and are not affected by weight changes — only the overall average is.
  */
 export async function leagueLeaderboard(
   userId: string,
   leagueId: string,
+  options: { range?: LeaderboardRange; gameId?: string | null } = {},
 ): Promise<LeaderboardResult> {
   await requireMembership(userId, leagueId);
   const pool = getPool();
+  const range = options.range ?? "all";
 
-  const league = await pool.query<{ created_at: Date; settings: { participationMinimum?: number } }>(
-    "SELECT created_at, settings FROM leagues WHERE id = $1",
-    [leagueId],
-  );
+  const league = await pool.query<{
+    created_at: Date;
+    settings: { participationMinimum?: number };
+  }>("SELECT created_at, settings FROM leagues WHERE id = $1", [leagueId]);
   const created = league.rows[0];
-  if (!created) return { rows: [], games: [] };
+  if (!created) {
+    return {
+      rows: [],
+      games: [],
+      range,
+      startDate: leagueGameDate(),
+      endDate: leagueGameDate(),
+    };
+  }
 
-  const games = await pool.query<{ game_id: string; name: string; weight: string }>(
+  const games = await pool.query<{
+    game_id: string;
+    name: string;
+    weight: string;
+  }>(
     `SELECT league_games.game_id, games.name, league_games.weight::text
      FROM league_games
      JOIN games ON games.id = league_games.game_id
@@ -67,16 +85,31 @@ export async function leagueLeaderboard(
      ORDER BY games.name`,
     [leagueId],
   );
-  const weights = new Map(games.rows.map((row) => [row.game_id, Number(row.weight)]));
+
+  const gameIdFilter = options.gameId?.trim() || null;
+  if (gameIdFilter && !games.rows.some((g) => g.game_id === gameIdFilter)) {
+    throw new LeagueError("Game is not active in this league");
+  }
+
+  const activeGames = gameIdFilter
+    ? games.rows.filter((g) => g.game_id === gameIdFilter)
+    : games.rows;
+
+  const weights = new Map(
+    activeGames.map((row) => [row.game_id, Number(row.weight)]),
+  );
   const gameWeights: LeaderboardGameWeight[] = games.rows.map((row) => ({
     gameId: row.game_id,
     name: row.name,
     weight: Number(row.weight),
   }));
-  const today = leagueGameDate();
-  const start = chicagoDate(new Date(created.created_at));
-  const dayCount = Math.max(1, daysInclusive(start, today));
-  const expected = dayCount * games.rows.length;
+
+  const { startDate, endDate } = resolveLeaderboardWindow({
+    range,
+    leagueCreatedAt: created.created_at,
+  });
+  const dayCount = Math.max(1, daysInclusive(startDate, endDate));
+  const expected = dayCount * activeGames.length;
   const minimum = created.settings?.participationMinimum ?? 0.5;
 
   const members = await pool.query<{ user_id: string; display_name: string }>(
@@ -93,16 +126,29 @@ export async function leagueLeaderboard(
     game_id: string;
     normalized_score: string;
   }>(
-    `SELECT user_id, game_id, normalized_score::text
-     FROM game_results
-     WHERE league_id = $1
-       AND status = 'active'
-       AND game_date >= $2
-       AND game_date <= $3`,
-    [leagueId, start, today],
+    gameIdFilter
+      ? `SELECT user_id, game_id, normalized_score::text
+         FROM game_results
+         WHERE league_id = $1
+           AND status = 'active'
+           AND game_date >= $2
+           AND game_date <= $3
+           AND game_id = $4`
+      : `SELECT user_id, game_id, normalized_score::text
+         FROM game_results
+         WHERE league_id = $1
+           AND status = 'active'
+           AND game_date >= $2
+           AND game_date <= $3`,
+    gameIdFilter
+      ? [leagueId, startDate, endDate, gameIdFilter]
+      : [leagueId, startDate, endDate],
   );
 
-  const byUser = new Map<string, { normalizedScore: number; weight: number }[]>();
+  const byUser = new Map<
+    string,
+    { normalizedScore: number; weight: number }[]
+  >();
   for (const row of results.rows) {
     const weight = weights.get(row.game_id);
     if (!weight) continue;
@@ -130,5 +176,5 @@ export async function leagueLeaderboard(
     return (b.score ?? -1) - (a.score ?? -1);
   });
 
-  return { rows, games: gameWeights };
+  return { rows, games: gameWeights, range, startDate, endDate };
 }

@@ -6,10 +6,11 @@ import {
 } from "@expo-google-fonts/dm-sans";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { View } from "react-native";
 
+import { LeagueProvider } from "../lib/league-context";
 import { colors } from "../theme/colors";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -32,7 +33,7 @@ export default function RootLayout() {
   }
 
   return (
-    <>
+    <LeagueProvider>
       <StatusBar style="light" />
       <Stack
         screenOptions={{
@@ -43,9 +44,9 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Screen name="index" options={{ title: "Daily League" }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="connect" options={{ title: "Connect" }} />
       </Stack>
-    </>
+    </LeagueProvider>
   );
 }

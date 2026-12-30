@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api-tokens/tokens", () => ({
   authenticateApiToken: vi.fn(),
+  READ_OR_INGEST_SCOPES: ["read", "ingest"],
 }));
 
 vi.mock("@/lib/db/client", () => ({
@@ -103,6 +104,9 @@ describe("GET /api/me", () => {
         ],
       },
     });
-    expect(authenticateApiTokenMock).toHaveBeenCalledWith("Bearer dl_test");
+    expect(authenticateApiTokenMock).toHaveBeenCalledWith("Bearer dl_test", [
+      "read",
+      "ingest",
+    ]);
   });
 });

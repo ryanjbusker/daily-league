@@ -10,9 +10,14 @@ export default async function ExtensionConnectPage({
 }: {
   searchParams: Promise<{ ext?: string }>;
 }) {
-  const user = await requireUser();
   const { ext } = await searchParams;
+  const next = ext
+    ? `/extension/connect?ext=${encodeURIComponent(ext)}`
+    : "/extension/connect";
+  const user = await requireUser({ next });
   const tokens = await listApiTokens(user.id);
+  const extensionId =
+    ext ?? process.env.NEXT_PUBLIC_EXTENSION_ID ?? null;
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
@@ -20,21 +25,23 @@ export default async function ExtensionConnectPage({
         <CardHeader>
           <CardTitle>Connect Chrome extension</CardTitle>
           <CardDescription>
-            Create a revocable personal token, then paste it in the extension
-            popup or send it with one click when this page was opened from the
-            extension.
+            You’re signed in{user.email ? ` as ${user.email}` : ""}. If you opened
+            this from the extension, we’ll link it automatically — no token
+            paste.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <ExtensionConnect
             tokens={tokens}
-            extensionIdHint={ext ?? process.env.NEXT_PUBLIC_EXTENSION_ID ?? null}
+            extensionIdHint={extensionId}
             downloadHref="/downloads/daily-league-extension.zip"
+            autoLink={Boolean(ext)}
           />
         </CardContent>
       </Card>
       <p className="text-sm text-muted-foreground">
-        Signed in as {user.email}. See docs/EXTENSION.md for install steps.
+        See docs/EXTENSION.md for install steps. Manual tokens remain under
+        Advanced.
       </p>
     </main>
   );

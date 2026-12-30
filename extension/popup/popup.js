@@ -5,6 +5,7 @@ const tokenEl = document.getElementById("token");
 const apiBaseEl = document.getElementById("apiBase");
 const autoSubmitEl = document.getElementById("autoSubmit");
 const todayEl = document.getElementById("today");
+const advancedEl = document.getElementById("advanced");
 
 async function refresh() {
   const settings = await getSettings();
@@ -13,7 +14,7 @@ async function refresh() {
   autoSubmitEl.checked = settings.autoSubmit;
 
   if (!settings.token) {
-    statusEl.textContent = "Not connected";
+    statusEl.textContent = "Not connected — tap Connect with Google";
     todayEl.innerHTML = "";
     return;
   }
@@ -55,7 +56,17 @@ document.getElementById("save").addEventListener("click", () => {
       apiBase: apiBaseEl.value.trim(),
       autoSubmit: autoSubmitEl.checked,
     },
-    () => refresh(),
+    () => {
+      advancedEl.open = false;
+      refresh();
+    },
+  );
+});
+
+autoSubmitEl.addEventListener("change", () => {
+  chrome.runtime.sendMessage(
+    { type: "SET_SETTINGS", autoSubmit: autoSubmitEl.checked },
+    () => undefined,
   );
 });
 

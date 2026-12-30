@@ -117,4 +117,29 @@ describe("createApiClient", () => {
     });
     expect(await client.undoResults(["r1"])).toBe(false);
   });
+
+  it("loads leaderboard with range and gameId query", async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      expect(url).toBe(
+        "https://example.test/api/leagues/l1/leaderboard?range=week&gameId=g1",
+      );
+      return jsonResponse({
+        rows: [],
+        games: [],
+        range: "week",
+        startDate: "2026-12-24",
+        endDate: "2026-12-30",
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://example.test",
+      getToken: async () => "tok",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const board = await client.getLeaderboard("l1", {
+      range: "week",
+      gameId: "g1",
+    });
+    expect(board.range).toBe("week");
+  });
 });

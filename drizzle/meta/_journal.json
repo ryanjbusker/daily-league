@@ -43,6 +43,13 @@
       "when": 1767484800000,
       "tag": "0005_one_tap_capture",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1767571200000,
+      "tag": "0006_device_connect",
+      "breakpoints": true
     }
   ]
 }
