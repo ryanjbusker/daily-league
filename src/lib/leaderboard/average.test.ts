@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { weightedAverage } from "./average";
+import { formatWeightBadge, weightedAverage } from "./average";
 
 describe("weightedAverage", () => {
   it("averages only the scores it is given", () => {
@@ -32,5 +32,10 @@ describe("weightedAverage", () => {
         { normalizedScore: 0, weight: 1 },
       ]),
     ).toBe(75);
+  });
+
+  it("formats live weight badges", () => {
+    expect(formatWeightBadge(1)).toBe("x1");
+    expect(formatWeightBadge(1.5)).toBe("x1.5");
   });
 });

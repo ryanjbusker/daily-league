@@ -125,8 +125,10 @@ describe.skipIf(!hasDatabase)("migrations from scratch + configurable games flow
     });
 
     const board = await leagueLeaderboard("member-1", leagueId);
-    expect(board.some((row) => row.displayName === "Member")).toBe(true);
-    expect(board.find((row) => row.displayName === "Member")?.score).toBeGreaterThan(0);
+    expect(board.rows.some((row) => row.displayName === "Member")).toBe(true);
+    expect(
+      board.rows.find((row) => row.displayName === "Member")?.score,
+    ).toBeGreaterThan(0);
 
     // Catalog games still present for manage page
     expect(managed.filter((game) => game.isCatalog).length).toBeGreaterThanOrEqual(4);

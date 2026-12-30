@@ -6,6 +6,11 @@ import {
   slugifyGameName,
   type GameFormValues,
 } from "@/lib/games/game-form-schema";
+import { rescoreResultsInTransaction } from "@/lib/games/rescore";
+import {
+  configsEqual,
+  type ScoringApplyMode,
+} from "@/lib/games/scoring-changed";
 import { scoringKindFromConfig } from "@/lib/games/scoring-kind";
 import { getPool } from "@/lib/db/client";
 import {
@@ -302,14 +307,17 @@ async function uniqueLeagueSlug(leagueId: string, name: string): Promise<string>
   return `${base}-${Date.now().toString(36)}`;
 }
 
-function configsEqual(a: ScoringConfig, b: ScoringConfig): boolean {
-  return (
-    a.formulaType === b.formulaType &&
-    a.direction === b.direction &&
-    a.minRaw === b.minRaw &&
-    a.maxRaw === b.maxRaw &&
-    JSON.stringify(a.params ?? {}) === JSON.stringify(b.params ?? {})
+async function nextScoringVersion(
+  client: import("pg").PoolClient,
+  gameId: string,
+): Promise<number> {
+  const result = await client.query<{ version: number }>(
+    `SELECT COALESCE(MAX(version), 0)::int AS version
+     FROM scoring_configs
+     WHERE game_id = $1`,
+    [gameId],
   );
+  return Number(result.rows[0]?.version ?? 0) + 1;
 }
 
 export async function createLeagueGame(
@@ -376,17 +384,17 @@ export async function updateLeagueGame(
   leagueId: string,
   gameId: string,
   rawValues: unknown,
-): Promise<{ newVersion: boolean }> {
+  options: { applyMode?: ScoringApplyMode } = {},
+): Promise<{ newVersion: boolean; rescored: number }> {
   const member = await requireMembership(userId, leagueId);
   requireManager(member.role);
 
+  const applyMode: ScoringApplyMode = options.applyMode ?? "rescore_all";
   const values = gameFormSchema.parse(rawValues);
   const editor = await getGameEditorModel(userId, leagueId, gameId);
-  const nextVersion = editor.currentConfig.formulaVersion + 1;
-  const { config, inputKind } = gameFormToScoringConfig(values, nextVersion);
-  // Compare without version number
+  const { config: draftConfig, inputKind } = gameFormToScoringConfig(values, 1);
   const comparableNext: ScoringConfig = {
-    ...config,
+    ...draftConfig,
     formulaVersion: editor.currentConfig.formulaVersion,
   };
   const scoringChanged = !configsEqual(comparableNext, editor.currentConfig);
@@ -409,6 +417,7 @@ export async function updateLeagueGame(
       );
     }
 
+    // Weight is live at read time on the leaderboard; storing it only on league_games.
     await client.query(
       `UPDATE league_games
        SET weight = $3, updated_at = now()
@@ -416,7 +425,14 @@ export async function updateLeagueGame(
       [leagueId, gameId, values.weight],
     );
 
+    let rescored = 0;
+    let newVersion = false;
+    let pinnedConfigId: string | null = null;
+    let pinnedConfig: ScoringConfig | null = null;
+
     if (scoringChanged) {
+      const nextVersion = await nextScoringVersion(client, gameId);
+      const { config } = gameFormToScoringConfig(values, nextVersion);
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO scoring_configs (
            game_id, version, formula_type, direction, min_raw, max_raw, params
@@ -432,16 +448,30 @@ export async function updateLeagueGame(
           JSON.stringify(config.params ?? {}),
         ],
       );
+      pinnedConfigId = inserted.rows[0].id;
+      pinnedConfig = config;
+      newVersion = true;
       await client.query(
         `UPDATE league_games
          SET scoring_config_id = $3, updated_at = now()
          WHERE league_id = $1 AND game_id = $2`,
-        [leagueId, gameId, inserted.rows[0].id],
+        [leagueId, gameId, pinnedConfigId],
       );
+
+      if (applyMode === "rescore_all") {
+        const result = await rescoreResultsInTransaction(client, {
+          userId,
+          leagueId,
+          gameId,
+          config: pinnedConfig,
+          scoringConfigId: pinnedConfigId,
+        });
+        rescored = result.updated;
+      }
     }
 
     await client.query("COMMIT");
-    return { newVersion: scoringChanged };
+    return { newVersion, rescored };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

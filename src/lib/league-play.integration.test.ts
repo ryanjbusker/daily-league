@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { Pool } from "pg";
 import { assertSignupAllowed, SignupError } from "@/lib/auth/invite";
 import { leagueLeaderboard } from "@/lib/leaderboard/service";
@@ -42,6 +42,7 @@ async function insertUser(id: string, email: string, name: string) {
 
 async function resetPlayData() {
   await pool.query("DELETE FROM signup_invites");
+  await pool.query("DELETE FROM result_score_history");
   await pool.query("DELETE FROM score_corrections");
   await pool.query("DELETE FROM game_results");
   await pool.query("DELETE FROM league_games");
@@ -49,6 +50,12 @@ async function resetPlayData() {
   await pool.query(
     `DELETE FROM scoring_configs
      WHERE game_id IN (SELECT id FROM games WHERE league_id IS NOT NULL)`,
+  );
+  // Drop extra catalog versions from prior edit/rescore tests, then league-owned games.
+  await pool.query(
+    `DELETE FROM scoring_configs
+     WHERE version > 1
+       AND game_id IN (SELECT id FROM games WHERE league_id IS NULL)`,
   );
   await pool.query("DELETE FROM games WHERE league_id IS NOT NULL");
   await pool.query("DELETE FROM league_members");
@@ -224,12 +231,13 @@ describe.skipIf(!hasDatabase)("league play workflows", () => {
     });
 
     const board = await leagueLeaderboard("owner-1", leagueId);
-    expect(board[0].displayName).toBe("Owner");
-    expect(board[0].eligible).toBe(true);
-    expect(board[0].score).toBe(100);
-    expect(board[0].participation).toBe(1);
+    expect(board.rows[0].displayName).toBe("Owner");
+    expect(board.rows[0].eligible).toBe(true);
+    expect(board.rows[0].score).toBe(100);
+    expect(board.rows[0].participation).toBe(1);
+    expect(board.games.every((game) => game.weight === 1)).toBe(true);
 
-    const friend = board.find((row) => row.displayName === "Friend");
+    const friend = board.rows.find((row) => row.displayName === "Friend");
     expect(friend?.eligible).toBe(false);
     expect(friend?.score).toBe(50);
     expect(friend?.participation).toBe(0.25);

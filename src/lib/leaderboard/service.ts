@@ -6,6 +6,14 @@ import { weightedAverage } from "@/lib/leaderboard/average";
 import { leagueGameDate } from "@/lib/results/game-date";
 import { participationRate } from "@/lib/statistics/participation";
 
+export { formatWeightBadge } from "@/lib/leaderboard/average";
+
+export interface LeaderboardGameWeight {
+  gameId: string;
+  name: string;
+  weight: number;
+}
+
 export interface LeaderboardRow {
   userId: string;
   displayName: string;
@@ -14,6 +22,12 @@ export interface LeaderboardRow {
   submitted: number;
   expected: number;
   eligible: boolean;
+}
+
+export interface LeaderboardResult {
+  rows: LeaderboardRow[];
+  /** Current league_games weights — applied at read time, never snapshotted on results. */
+  games: LeaderboardGameWeight[];
 }
 
 function chicagoDate(value: Date): string {
@@ -26,10 +40,15 @@ function daysInclusive(start: string, end: string): number {
   return Math.floor((endMs - startMs) / 86_400_000) + 1;
 }
 
+/**
+ * Overall leaderboard. Weights always come from the current league_games.weight
+ * at read time. Per-game normalized scores are stored on results and are not
+ * affected by weight changes — only the overall average is.
+ */
 export async function leagueLeaderboard(
   userId: string,
   leagueId: string,
-): Promise<LeaderboardRow[]> {
+): Promise<LeaderboardResult> {
   await requireMembership(userId, leagueId);
   const pool = getPool();
 
@@ -38,15 +57,22 @@ export async function leagueLeaderboard(
     [leagueId],
   );
   const created = league.rows[0];
-  if (!created) return [];
+  if (!created) return { rows: [], games: [] };
 
-  const games = await pool.query<{ game_id: string; weight: string }>(
-    `SELECT game_id, weight::text
+  const games = await pool.query<{ game_id: string; name: string; weight: string }>(
+    `SELECT league_games.game_id, games.name, league_games.weight::text
      FROM league_games
-     WHERE league_id = $1 AND active = true`,
+     JOIN games ON games.id = league_games.game_id
+     WHERE league_games.league_id = $1 AND league_games.active = true
+     ORDER BY games.name`,
     [leagueId],
   );
   const weights = new Map(games.rows.map((row) => [row.game_id, Number(row.weight)]));
+  const gameWeights: LeaderboardGameWeight[] = games.rows.map((row) => ({
+    gameId: row.game_id,
+    name: row.name,
+    weight: Number(row.weight),
+  }));
   const today = leagueGameDate();
   const start = chicagoDate(new Date(created.created_at));
   const dayCount = Math.max(1, daysInclusive(start, today));
@@ -99,8 +125,10 @@ export async function leagueLeaderboard(
     };
   });
 
-  return rows.sort((a, b) => {
+  rows.sort((a, b) => {
     if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
     return (b.score ?? -1) - (a.score ?? -1);
   });
+
+  return { rows, games: gameWeights };
 }

@@ -2,8 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import type { GameFormValues } from "@/lib/games/game-form-schema";
+import {
+  gameFormSchema,
+  gameFormToScoringConfig,
+  type GameFormValues,
+} from "@/lib/games/game-form-schema";
 import { createLeagueGame, updateLeagueGame } from "@/lib/games/manage";
+import {
+  previewRescoreCurrentConfig,
+  previewRescoreWithConfig,
+  rescoreWithCurrentConfig,
+} from "@/lib/games/rescore";
+import type { ScoringApplyMode } from "@/lib/games/scoring-changed";
+import type { RescorePreview } from "@/lib/games/rescore-types";
 import {
   createLeagueForOwner,
   joinLeagueByInvite,
@@ -19,6 +30,17 @@ import {
 } from "@/lib/results/service";
 import { requireUser } from "@/lib/session";
 import { ZodError } from "zod";
+
+function revalidateLeagueScorePaths(leagueId: string, gameId?: string) {
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  revalidatePath(`/leagues/${leagueId}`);
+  revalidatePath(`/leagues/${leagueId}/mine`);
+  revalidatePath(`/leagues/${leagueId}/submit`);
+  revalidatePath(`/leagues/${leagueId}/manage`);
+  if (gameId) {
+    revalidatePath(`/leagues/${leagueId}/manage/games/${gameId}`);
+  }
+}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";
@@ -123,7 +145,7 @@ export async function setGameActiveAction(formData: FormData) {
   } catch (error) {
     redirectWithError(`/leagues/${leagueId}/manage`, error);
   }
-  revalidatePath(`/leagues/${leagueId}/manage`);
+  revalidateLeagueScorePaths(leagueId);
   redirect(`/leagues/${leagueId}/manage`);
 }
 
@@ -162,14 +184,43 @@ export async function updateAvatarAction(formData: FormData) {
 export async function createGameAction(
   leagueId: string,
   values: GameFormValues,
+  options?: { applyMode?: ScoringApplyMode },
 ): Promise<{ error?: string } | void> {
+  void options;
   const user = await requireUser();
   try {
     const gameId = await createLeagueGame(user.id, leagueId, values);
-    revalidatePath(`/leagues/${leagueId}`);
-    revalidatePath(`/leagues/${leagueId}/manage`);
-    revalidatePath(`/leagues/${leagueId}/submit`);
+    revalidateLeagueScorePaths(leagueId, gameId);
     redirect(`/leagues/${leagueId}/manage/games/${gameId}`);
+  } catch (error) {
+    if (error instanceof LeagueError || error instanceof ZodError) {
+      return { error: messageOf(error) };
+    }
+    throw error;
+  }
+}
+
+export async function previewGameRescoreAction(
+  leagueId: string,
+  gameId: string,
+  values: GameFormValues,
+): Promise<{ error?: string; preview?: RescorePreview }> {
+  const user = await requireUser();
+  try {
+    const parsed = gameFormSchema.parse(values);
+    // Version is assigned on save; preview uses a placeholder version number.
+    const { config } = gameFormToScoringConfig(parsed, 0);
+    // Use a temporary id of "" — preview only needs the scoring math; callers
+    // compare normalized scores. Pass a sentinel config id that forces "changed"
+    // detection when formula_version would also change on save.
+    const preview = await previewRescoreWithConfig(
+      user.id,
+      leagueId,
+      gameId,
+      config,
+      "00000000-0000-0000-0000-000000000000",
+    );
+    return { preview };
   } catch (error) {
     if (error instanceof LeagueError || error instanceof ZodError) {
       return { error: messageOf(error) };
@@ -182,17 +233,58 @@ export async function updateGameAction(
   leagueId: string,
   gameId: string,
   values: GameFormValues,
+  options: { applyMode?: ScoringApplyMode } = {},
+): Promise<{ error?: string; rescored?: number } | void> {
+  const user = await requireUser();
+  try {
+    const result = await updateLeagueGame(user.id, leagueId, gameId, values, {
+      applyMode: options.applyMode ?? "rescore_all",
+    });
+    revalidateLeagueScorePaths(leagueId, gameId);
+    const notice =
+      result.rescored > 0
+        ? `?rescored=${result.rescored}`
+        : result.newVersion
+          ? "?saved=new_only"
+          : "";
+    redirect(`/leagues/${leagueId}/manage/games/${gameId}${notice}`);
+  } catch (error) {
+    if (error instanceof LeagueError || error instanceof ZodError) {
+      return { error: messageOf(error) };
+    }
+    throw error;
+  }
+}
+
+export async function previewCurrentRescoreAction(
+  leagueId: string,
+  gameId: string,
+): Promise<{ error?: string; preview?: RescorePreview }> {
+  const user = await requireUser();
+  try {
+    const preview = await previewRescoreCurrentConfig(user.id, leagueId, gameId);
+    return { preview };
+  } catch (error) {
+    if (error instanceof LeagueError) {
+      return { error: messageOf(error) };
+    }
+    throw error;
+  }
+}
+
+export async function rescoreCurrentGameAction(
+  leagueId: string,
+  gameId: string,
 ): Promise<{ error?: string } | void> {
   const user = await requireUser();
   try {
-    await updateLeagueGame(user.id, leagueId, gameId, values);
-    revalidatePath(`/leagues/${leagueId}`);
-    revalidatePath(`/leagues/${leagueId}/manage`);
-    revalidatePath(`/leagues/${leagueId}/manage/games/${gameId}`);
-    revalidatePath(`/leagues/${leagueId}/submit`);
-    redirect(`/leagues/${leagueId}/manage/games/${gameId}`);
+    const result = await rescoreWithCurrentConfig(user.id, leagueId, gameId);
+    revalidateLeagueScorePaths(leagueId, gameId);
+    redirect(
+      `/leagues/${leagueId}/manage/games/${gameId}?rescored=${result.updated}`,
+    );
   } catch (error) {
-    if (error instanceof LeagueError || error instanceof ZodError) {
+    if (error instanceof LeagueError) {
       return { error: messageOf(error) };
     }
     throw error;

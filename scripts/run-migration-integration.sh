@@ -55,7 +55,10 @@ npm run db:migrate
 echo "Running migration integration tests..."
 npx vitest run src/lib/db/migration-journal.test.ts src/lib/migrations.integration.test.ts
 
-echo "Running existing league-play integration tests against migrated DB..."
+echo "Running league-play integration tests against migrated DB..."
 npx vitest run src/lib/league-play.integration.test.ts
+
+echo "Running rescore integration tests against migrated DB..."
+npx vitest run src/lib/games/rescore.integration.test.ts
 
 echo "All migration integration checks passed."

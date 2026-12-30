@@ -3,6 +3,16 @@ export interface WeightedScore {
   weight: number;
 }
 
+/** Format a live weight for badges, e.g. 1.5 → "x1.5", 2 → "x2". */
+export function formatWeightBadge(weight: number): string {
+  if (!Number.isFinite(weight)) return "x?";
+  const rounded = Math.round(weight * 10000) / 10000;
+  const text = Number.isInteger(rounded)
+    ? String(rounded)
+    : String(rounded).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
+  return `x${text}`;
+}
+
 /**
  * Weighted average of normalized scores.
  * Callers pass only submitted results. A missing game is omitted, not scored as 0.

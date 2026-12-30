@@ -28,6 +28,11 @@ export const REQUIRED_SCHEMA_CHECKS: { label: string; sql: string }[] = [
           JOIN pg_namespace n ON n.oid = p.pronamespace
           WHERE n.nspname = 'app' AND p.proname = 'is_league_manager'`,
   },
+  {
+    label: "result_score_history",
+    sql: `SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'result_score_history'`,
+  },
 ];
 
 export async function checkExpectedSchema(pool: Pool): Promise<{

@@ -255,6 +255,48 @@ export const scoreCorrections = pgTable(
   ],
 );
 
+/** Audit rows written when a manager re-scores past results under a formula. */
+export const resultScoreHistory = pgTable(
+  "result_score_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    resultId: uuid("result_id")
+      .notNull()
+      .references(() => gameResults.id, { onDelete: "cascade" }),
+    leagueId: uuid("league_id")
+      .notNull()
+      .references(() => leagues.id, { onDelete: "cascade" }),
+    gameId: uuid("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "restrict" }),
+    rawScore: numeric("raw_score", { precision: 12, scale: 4 }).notNull(),
+    previousNormalizedScore: numeric("previous_normalized_score", {
+      precision: 6,
+      scale: 2,
+    }).notNull(),
+    previousScoringConfigId: uuid("previous_scoring_config_id")
+      .notNull()
+      .references(() => scoringConfigs.id, { onDelete: "restrict" }),
+    previousFormulaVersion: integer("previous_formula_version").notNull(),
+    newNormalizedScore: numeric("new_normalized_score", {
+      precision: 6,
+      scale: 2,
+    }).notNull(),
+    newScoringConfigId: uuid("new_scoring_config_id")
+      .notNull()
+      .references(() => scoringConfigs.id, { onDelete: "restrict" }),
+    newFormulaVersion: integer("new_formula_version").notNull(),
+    triggeredBy: text("triggered_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("result_score_history_result_id_idx").on(table.resultId),
+    index("result_score_history_league_game_idx").on(table.leagueId, table.gameId),
+  ],
+);
+
 export const authSchema = {
   user,
   session,

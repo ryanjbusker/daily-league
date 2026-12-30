@@ -11,12 +11,18 @@ import {
   YAxis,
 } from "recharts";
 import { Button } from "@/components/ui/button";
+import { RescorePreviewPanel } from "@/components/rescore-preview-panel";
 import {
   gameFormSchema,
   gameFormToScoringConfig,
   type GameFormValues,
 } from "@/lib/games/game-form-schema";
 import { SCORING_KIND_OPTIONS } from "@/lib/games/scoring-kind";
+import {
+  scoringFormChanged,
+  type ScoringApplyMode,
+} from "@/lib/games/scoring-changed";
+import type { RescorePreview } from "@/lib/games/rescore-types";
 import { previewCurveSeries, previewNormalizedScores } from "@/lib/scoring/preview";
 import { formatSecondsAsTime } from "@/lib/scoring/time";
 import type { ScoringKind } from "@/lib/scoring/types";
@@ -35,6 +41,7 @@ export function GameForm({
   catalogLocked = false,
   versions,
   action,
+  previewRescore,
 }: {
   mode: "create" | "edit";
   defaults: GameFormValues;
@@ -44,12 +51,24 @@ export function GameForm({
     formulaType: string;
     effectiveFrom: string;
   }>;
-  action: (values: GameFormValues) => Promise<{ error?: string } | void>;
+  action: (
+    values: GameFormValues,
+    options?: { applyMode?: ScoringApplyMode },
+  ) => Promise<{ error?: string; rescored?: number } | void>;
+  previewRescore?: (
+    values: GameFormValues,
+  ) => Promise<{ error?: string; preview?: RescorePreview }>;
 }) {
   const [values, setValues] = useState<GameFormValues>(defaults);
   const [errors, setErrors] = useState<Record<string, string>>(emptyErrors);
   const [formError, setFormError] = useState<string | null>(null);
+  const [applyMode, setApplyMode] = useState<ScoringApplyMode>("rescore_all");
+  const [pendingPreview, setPendingPreview] = useState<RescorePreview | null>(null);
+  const [pendingValues, setPendingValues] = useState<GameFormValues | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const scoringChanged =
+    mode === "edit" ? scoringFormChanged(values, defaults) : false;
 
   const previewConfig = useMemo(() => {
     const parsed = gameFormSchema.safeParse(values);
@@ -87,6 +106,13 @@ export function GameForm({
     });
   }
 
+  function save(parsed: GameFormValues, modeToUse: ScoringApplyMode) {
+    startTransition(async () => {
+      const result = await action(parsed, { applyMode: modeToUse });
+      if (result?.error) setFormError(result.error);
+    });
+  }
+
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.9fr)]">
       <form
@@ -105,10 +131,35 @@ export function GameForm({
             return;
           }
           setErrors(emptyErrors());
-          startTransition(async () => {
-            const result = await action(parsed.data);
-            if (result?.error) setFormError(result.error);
-          });
+
+          if (
+            mode === "edit" &&
+            scoringFormChanged(parsed.data, defaults) &&
+            applyMode === "rescore_all" &&
+            previewRescore
+          ) {
+            startTransition(async () => {
+              const result = await previewRescore(parsed.data);
+              if (result.error) {
+                setFormError(result.error);
+                return;
+              }
+              if (!result.preview || result.preview.resultCount === 0) {
+                save(parsed.data, "rescore_all");
+                return;
+              }
+              setPendingValues(parsed.data);
+              setPendingPreview(result.preview);
+            });
+            return;
+          }
+
+          save(
+            parsed.data,
+            mode === "edit" && scoringFormChanged(parsed.data, defaults)
+              ? applyMode
+              : "new_only",
+          );
         }}
       >
         <label className={labelClass}>
@@ -270,6 +321,10 @@ export function GameForm({
             value={values.weight}
             onChange={(event) => setField("weight", Number(event.target.value))}
           />
+          <span className="text-xs text-muted-foreground">
+            Live on the overall leaderboard only. Does not change stored
+            per-game normalized scores.
+          </span>
           {errors.weight ? (
             <span className="text-destructive">{errors.weight}</span>
           ) : null}
@@ -290,15 +345,74 @@ export function GameForm({
           </span>
         </label>
 
+        {scoringChanged ? (
+          <fieldset className="flex flex-col gap-2 rounded-xl border border-border/80 p-3">
+            <legend className="px-1 text-sm font-medium">Apply scoring change</legend>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="radio"
+                name="applyMode"
+                className="mt-1"
+                checked={applyMode === "rescore_all"}
+                onChange={() => setApplyMode("rescore_all")}
+              />
+              <span>
+                <span className="font-medium">Re-score all past results</span>
+                <span className="block text-xs text-muted-foreground">
+                  Recalculate every stored normalized score from its raw value
+                  under the new formula. Recommended default.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="radio"
+                name="applyMode"
+                className="mt-1"
+                checked={applyMode === "new_only"}
+                onChange={() => setApplyMode("new_only")}
+              />
+              <span>
+                <span className="font-medium">Apply to new scores only</span>
+                <span className="block text-xs text-muted-foreground">
+                  Keep existing normalized scores on the old formula version.
+                </span>
+              </span>
+            </label>
+          </fieldset>
+        ) : null}
+
+        {pendingPreview && pendingValues ? (
+          <RescorePreviewPanel
+            preview={pendingPreview}
+            pending={pending}
+            confirmLabel={`Save and re-score ${pendingPreview.changedCount} result${
+              pendingPreview.changedCount === 1 ? "" : "s"
+            }`}
+            onCancel={() => {
+              setPendingPreview(null);
+              setPendingValues(null);
+            }}
+            onConfirm={() => {
+              const toSave = pendingValues;
+              setPendingPreview(null);
+              setPendingValues(null);
+              save(toSave, "rescore_all");
+            }}
+          />
+        ) : null}
+
         {formError ? <p className="text-sm text-destructive">{formError}</p> : null}
 
-        <Button type="submit" disabled={pending} className="w-full sm:w-auto">
-          {pending
-            ? "Saving…"
-            : mode === "create"
-              ? "Add game"
-              : "Save game"}
-        </Button>
+        {!pendingPreview ? (
+          <Button type="submit" disabled={pending} className="w-full sm:w-auto">
+            {pending
+              ? "Saving…"
+              : mode === "create"
+                ? "Add game"
+                : "Save game"}
+          </Button>
+        ) : null}
 
         {catalogLocked ? (
           <p className="text-xs text-muted-foreground">

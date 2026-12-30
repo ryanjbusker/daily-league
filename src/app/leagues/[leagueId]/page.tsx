@@ -1,5 +1,8 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { leagueLeaderboard } from "@/lib/leaderboard/service";
+import {
+  formatWeightBadge,
+  leagueLeaderboard,
+} from "@/lib/leaderboard/service";
 import { requireUser } from "@/lib/session";
 
 export const instant = false;
@@ -11,16 +14,33 @@ export default async function LeaderboardPage({
 }) {
   const user = await requireUser();
   const { leagueId } = await params;
-  const rows = await leagueLeaderboard(user.id, leagueId);
+  const { rows, games } = await leagueLeaderboard(user.id, leagueId);
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Leaderboard</CardTitle>
         <CardDescription>
-          Score is the weighted average of submitted normalized scores. Missing
-          games are left out. A player is eligible at 50% participation.
+          Overall score is the weighted average of submitted normalized scores
+          using each game&apos;s current weight. Changing a weight updates the
+          overall immediately; per-game normalized scores stay as stored until
+          you re-score. Missing games are left out. Eligible at 50% participation.
         </CardDescription>
+        {games.length > 0 ? (
+          <div className="flex flex-wrap gap-2 pt-2">
+            {games.map((game) => (
+              <span
+                key={game.gameId}
+                className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+              >
+                {game.name}
+                <span className="font-mono text-foreground/80">
+                  {formatWeightBadge(game.weight)}
+                </span>
+              </span>
+            ))}
+          </div>
+        ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="hidden grid-cols-4 gap-2 border-b border-border pb-2 text-sm text-muted-foreground sm:grid">
