@@ -18,6 +18,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     supportsTablet: false,
     bundleIdentifier: BUNDLE_ID,
+    deploymentTarget: "16.4",
     usesAppleSignIn: false,
     infoPlist: {
       AppGroup: APP_GROUP,
@@ -60,6 +61,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundler: "metro",
   },
   plugins: [
+    // FIRST so it runs LAST (Expo applies plugins in reverse order) and
+    // overrides expo-share-extension's hardcoded 15.1 deployment target.
+    "./plugins/withShareExtensionDeploymentTarget",
     "expo-router",
     "expo-secure-store",
     "expo-font",
