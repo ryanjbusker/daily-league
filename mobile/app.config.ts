@@ -18,7 +18,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     supportsTablet: false,
     bundleIdentifier: BUNDLE_ID,
-    buildNumber: "7",
+    buildNumber: "8",
     deploymentTarget: "16.4",
     usesAppleSignIn: false,
     infoPlist: {
@@ -89,11 +89,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // NSExtensionActivationSupportsWebPageWithMaxCount and to extract
         // title/url/selection into preprocessingResults.
         preprocessingFile: "./preprocessing.js",
+        // Fully opaque so the sheet never flashes system-white behind RN.
         backgroundColor: {
           red: 26,
           green: 26,
           blue: 26,
-          alpha: 0.96,
+          alpha: 1,
         },
         height: 360,
         excludedPackages: [

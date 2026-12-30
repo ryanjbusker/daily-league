@@ -1,19 +1,19 @@
-import {
-  clearAppGroupContainer,
-  close,
-  Text,
-  type InitialProps,
-} from "expo-share-extension";
+import type { InitialProps } from "expo-share-extension";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
+  Text,
   View,
 } from "react-native";
 
 import { createApiClient, fileUriToDataUrl } from "./src/lib/api";
 import { ShareExtensionErrorBoundary } from "./src/lib/share-extension/ErrorBoundary";
+import {
+  clearShareExtensionAppGroup,
+  closeShareExtension,
+} from "./src/lib/share-extension/native";
 import {
   parseShareExtensionProps,
   urlOnlyHelpMessage,
@@ -134,7 +134,7 @@ function ShareExtensionInner(props: InitialProps) {
     } finally {
       setPhase("done");
       try {
-        await clearAppGroupContainer();
+        await clearShareExtensionAppGroup();
       } catch {
         // ignore cleanup failures
       }
@@ -234,7 +234,7 @@ function ShareExtensionInner(props: InitialProps) {
                 </Text>
               </Pressable>
             ) : null}
-            <Pressable style={styles.btn} onPress={() => close()}>
+            <Pressable style={styles.btn} onPress={() => closeShareExtension()}>
               <Text style={styles.btnText} allowFontScaling={false}>
                 Done
               </Text>
@@ -250,7 +250,7 @@ function ShareExtensionInner(props: InitialProps) {
             Close and try sharing again from the game.
           </Text>
           <View style={styles.actions}>
-            <Pressable style={styles.btn} onPress={() => close()}>
+            <Pressable style={styles.btn} onPress={() => closeShareExtension()}>
               <Text style={styles.btnText} allowFontScaling={false}>
                 Done
               </Text>

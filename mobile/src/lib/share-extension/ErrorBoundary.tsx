@@ -1,8 +1,8 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Text, close } from "expo-share-extension";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { colors, radii } from "../../theme/colors";
+import { closeShareExtension } from "./native";
 
 type Props = { children: ReactNode };
 type State = { error: Error | null };
@@ -10,6 +10,8 @@ type State = { error: Error | null };
 /**
  * Last-resort UI when the share extension throws during render or effects.
  * Without this, iOS often shows a completely blank extension sheet.
+ * Uses react-native Text (with allowFontScaling={false}) — not the
+ * expo-share-extension Text wrapper — to avoid early expo-modules-core loads.
  */
 export class ShareExtensionErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
@@ -34,12 +36,13 @@ export class ShareExtensionErrorBoundary extends Component<Props, State> {
           Something went wrong
         </Text>
         <Text style={styles.detail} allowFontScaling={false}>
-          {this.state.error.message || "The share extension crashed while opening."}
+          {this.state.error.message ||
+            "The share extension crashed while opening."}
         </Text>
         <Text style={styles.detail} allowFontScaling={false}>
           Try again, or open the Daily League app and use Submit.
         </Text>
-        <Pressable style={styles.btn} onPress={() => close()}>
+        <Pressable style={styles.btn} onPress={() => closeShareExtension()}>
           <Text style={styles.btnText} allowFontScaling={false}>
             Done
           </Text>
