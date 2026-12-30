@@ -3,6 +3,7 @@ export type IngestChannel =
   | "extension"
   | "shortcut"
   | "share_target"
+  | "ios"
   | "imessage"
   | "teams"
   | "discord"
