@@ -49,7 +49,10 @@ export function outcomeFromIngestResult(result: IngestResult): ShareOutcome {
     };
   }
 
-  if (duplicates.length > 0 && created.length === 0 && ready.length === 0) {
+  if (
+    result.alreadySubmitted === true ||
+    (duplicates.length > 0 && created.length === 0 && ready.length === 0)
+  ) {
     return {
       kind: "already_submitted",
       title: "Already submitted",

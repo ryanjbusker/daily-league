@@ -11,7 +11,6 @@ import {
 } from "react-native";
 
 import { QuickPaste } from "../components/QuickPaste";
-import { ApiError } from "../lib/api";
 import { hasApiToken } from "../lib/auth-token";
 import { api } from "../lib/client";
 import type { MeResponse, TodaySubmission } from "../lib/types";
@@ -36,19 +35,8 @@ export default function HomeScreen() {
         setMe(null);
         return;
       }
-      try {
-        const profile = await api.getMe();
-        setMe(profile);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          setMe(null);
-          setError(
-            "Connected locally, but GET /api/me is not on the server yet. Token auth routes are landing in a parallel PR.",
-          );
-        } else {
-          throw err;
-        }
-      }
+      const profile = await api.getMe();
+      setMe(profile);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load");
     } finally {

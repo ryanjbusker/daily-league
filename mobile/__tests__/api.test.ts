@@ -12,14 +12,14 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe("createApiClient", () => {
   it("sends Bearer token to GET /api/me", async () => {
-    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+    const fetchImpl = vi.fn(    async (url: string, init?: RequestInit) => {
       expect(url).toBe("https://example.test/api/me");
       expect(new Headers(init?.headers).get("Authorization")).toBe(
         "Bearer dl_test_token_value",
       );
       const me: MeResponse = {
         user: { id: "u1", name: "Gray", email: "gray@example.com" },
-        leagues: [{ id: "l1", name: "House League" }],
+        leagues: [{ id: "l1", name: "House League", role: "owner" }],
         today: {
           gameDate: "2026-12-30",
           leagueId: "l1",
@@ -86,6 +86,26 @@ describe("createApiClient", () => {
         jsonResponse({ error: "Unauthorized" }, 401)) as unknown as typeof fetch,
     });
     await expect(client.getMe()).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("posts each resultId to /api/ingest/ios/undo", async () => {
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe("https://example.test/api/ingest/ios/undo");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({ resultId: "r1" });
+      return jsonResponse({
+        voided: true,
+        gameName: "Krillion",
+        gameDate: "2026-12-30",
+      });
+    });
+
+    const client = createApiClient({
+      baseUrl: "https://example.test",
+      getToken: async () => "tok",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(await client.undoResults(["r1"])).toBe(true);
   });
 
   it("returns false from undoResults on 404", async () => {

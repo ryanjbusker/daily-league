@@ -9,9 +9,11 @@ import { requireUser } from "@/lib/session";
 export async function POST(request: Request): Promise<Response> {
   const user = await requireUser();
   const form = await request.formData();
-  const title = String(form.get("title") ?? "");
-  const text = String(form.get("text") ?? "");
-  const url = String(form.get("url") ?? "");
+  // Node/DOM FormData typings conflict under @types/node; read via a narrow view.
+  const fields = form as unknown as { get(name: string): unknown };
+  const title = String(fields.get("title") ?? "");
+  const text = String(fields.get("text") ?? "");
+  const url = String(fields.get("url") ?? "");
   const combined = [title, text, url].filter(Boolean).join("\n").trim();
 
   const leagues = await listLeagues(user.id);

@@ -40,22 +40,26 @@ export interface IngestResult {
   failures: ParseFailure[];
   createdResultIds: string[];
   errorMessage?: string;
+  alreadySubmitted?: boolean;
+  undoUntil?: string | null;
 }
 
 export interface LeagueSummary {
   id: string;
   name: string;
+  role?: string;
   slug?: string | null;
 }
 
 export interface TodaySubmission {
   resultId: string;
-  gameId: string;
+  gameId?: string;
   gameName: string;
   gameSlug?: string;
   gameDate: string;
   rawScore: number;
   normalizedScore: number | null;
+  status?: string;
 }
 
 export interface MeResponse {

@@ -26,8 +26,10 @@ export async function POST(request: Request): Promise<Response> {
     leagueId = typeof body.leagueId === "string" ? body.leagueId : null;
   } else if (contentType.includes("multipart/form-data") || contentType.includes("application/x-www-form-urlencoded")) {
     const form = await request.formData();
-    text = String(form.get("text") ?? form.get("share_text") ?? "");
-    const league = form.get("leagueId");
+    // Node/DOM FormData typings conflict under @types/node; read via a narrow view.
+    const fields = form as unknown as { get(name: string): unknown };
+    text = String(fields.get("text") ?? fields.get("share_text") ?? "");
+    const league = fields.get("leagueId");
     leagueId = typeof league === "string" ? league : null;
   } else {
     text = await request.text();

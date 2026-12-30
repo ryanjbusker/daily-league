@@ -102,26 +102,26 @@ Then in App Store Connect → TestFlight:
 ## How auth & submit work
 
 1. Player opens the web app → Profile → **Connect** → creates a personal API token
-   (hashed server-side; shown once). Parallel PR owns this.
+   (hashed server-side; shown once; ingest scope).
 2. In the iOS app, paste the token (or open `dailyleague://connect?token=…`).
 3. The app stores the token in **SecureStore** and mirrors it into the **App Group**
    file `personal-api-token.txt` so the Share Extension can read it.
 4. Share Extension / Quick paste → `POST /api/ingest/ios` with
-   `Authorization: Bearer <token>` and `{ text, images? }`.
-5. Home screen loads `GET /api/me` (and today’s submissions when the route exists).
+   `Authorization: Bearer <token>` and `{ text?, images? }` (same `ingestMessage`
+   pipeline as `/api/ingest/extension`).
+5. Home screen loads `GET /api/me` (profile + leagues + today’s submissions).
+6. Undo (within 2 minutes) → `POST /api/ingest/ios/undo` with `{ resultId }`
+   (same `undoOwnResult` helper as the Chrome extension).
 
-### Server endpoints this app expects
+### Server endpoints
 
-| Method | Path | Status on `main` (before token PR) |
+| Method | Path | Auth |
 | --- | --- | --- |
-| `POST` | `/api/ingest/ios` | **Missing** — needs token-authenticated ingest (parallel work / follow-up) |
-| `GET` | `/api/me` | **Missing** — profile + leagues + optional today |
-| `GET` | `/api/me/today` | **Missing** — optional; may be folded into `/api/me` |
-| `POST` | `/api/results/undo` | **Missing** — Undo button no-ops gracefully if absent |
-| `POST` | `/api/ingest/{channel}` | Exists today, but uses **shared webhook secret**, not player tokens — do not put that secret in the app |
-
-Until the token routes land, the app still builds and installs; connect/submit
-will show clear “route missing / not connected” errors.
+| `POST` | `/api/ingest/ios` | Bearer personal token (`ingest` scope) |
+| `POST` | `/api/ingest/ios/undo` | Bearer personal token |
+| `GET` | `/api/me` | Bearer personal token |
+| `POST` | `/api/ingest/extension` | Same token auth (Chrome / PWA); iOS uses `/ios` |
+| `POST` | `/api/ingest/{channel}` | Shared webhook secret — **not** for the app |
 
 ---
 

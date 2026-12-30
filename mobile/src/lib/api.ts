@@ -87,15 +87,12 @@ export function createApiClient(options: ApiClientOptions) {
   return {
     baseUrl,
 
-    async getMe(): Promise<MeResponse> {
-      const res = await authorizedFetch("/api/me");
+    async getMe(leagueId?: string | null): Promise<MeResponse> {
+      const qs = leagueId
+        ? `?leagueId=${encodeURIComponent(leagueId)}`
+        : "";
+      const res = await authorizedFetch(`/api/me${qs}`);
       return parseJson<MeResponse>(res);
-    },
-
-    async getToday(leagueId?: string | null): Promise<MeResponse["today"]> {
-      const qs = leagueId ? `?leagueId=${encodeURIComponent(leagueId)}` : "";
-      const res = await authorizedFetch(`/api/me/today${qs}`);
-      return parseJson<MeResponse["today"]>(res);
     },
 
     /**
@@ -137,15 +134,6 @@ export function createApiClient(options: ApiClientOptions) {
             createdResultIds: [],
           };
         }
-        if (error instanceof ApiError && error.status === 404) {
-          return {
-            kind: "error",
-            title: "Server route missing",
-            detail:
-              "POST /api/ingest/ios is not on the server yet. Merge the personal API token work first.",
-            createdResultIds: [],
-          };
-        }
         return {
           kind: "error",
           title: "Couldn't submit",
@@ -156,18 +144,20 @@ export function createApiClient(options: ApiClientOptions) {
     },
 
     /**
-     * Best-effort undo when the server exposes POST /api/results/undo.
-     * Returns false when unsupported.
+     * Undo each created result via POST /api/ingest/ios/undo (2-minute window).
+     * Returns true only if every id voided successfully.
      */
     async undoResults(resultIds: string[]): Promise<boolean> {
       if (resultIds.length === 0) return false;
       try {
-        const res = await authorizedFetch("/api/results/undo", {
-          method: "POST",
-          body: JSON.stringify({ resultIds }),
-        });
-        if (res.status === 404) return false;
-        await parseJson(res);
+        for (const resultId of resultIds) {
+          const res = await authorizedFetch("/api/ingest/ios/undo", {
+            method: "POST",
+            body: JSON.stringify({ resultId }),
+          });
+          if (!res.ok) return false;
+          await parseJson(res);
+        }
         return true;
       } catch {
         return false;
