@@ -1,16 +1,7 @@
-# Daily League infrastructure for the Render workspace of ryanjbusker@gmail.com.
-# Base paid plans: web 0.5c-512mb, Postgres 0.1c-256mb.
-# Auth uses RENDER_EXTERNAL_URL until a custom domain exists.
-# Creating those resources is a separate step. Do not treat this file as a live deploy.
-
-databases:
-  - name: daily-league-db
-    databaseName: daily_league
-    plan: 0.1c-256mb
-    region: ohio
-    postgresMajorVersion: "18"
-    # Empty allow list: internal connections from the web service only.
-    ipAllowList: []
+# Daily League web service for My Workspace (teacvhld4ggph6c73ccva4g).
+# The Postgres database daily-league-db already exists in Ohio. Do not add a
+# databases block here, or a Blueprint sync would create a second database.
+# DATABASE_URL uses that existing database's internal connection string.
 
 services:
   - type: web
@@ -31,3 +22,7 @@ services:
         generateValue: true
       - key: NODE_VERSION
         value: "24.24.0"
+      # The live site is public before Gray signs up. Only this email may
+      # create the first account and become owner of the first league.
+      - key: OWNER_EMAIL
+        value: ryanjbusker@gmail.com
