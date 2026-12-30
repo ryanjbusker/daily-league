@@ -103,8 +103,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     apiBaseUrl: API_BASE_URL,
     appGroup: APP_GROUP,
     eas: {
-      projectId: process.env.EAS_PROJECT_ID ?? "REPLACE_WITH_EAS_PROJECT_ID",
+      projectId:
+        process.env.EAS_PROJECT_ID ?? "45c9a4a6-36dd-4099-a057-c3f9067e1956",
     },
   },
-  owner: process.env.EXPO_OWNER ?? undefined,
+  owner: process.env.EXPO_OWNER ?? "ryanbusker",
 });

@@ -20,7 +20,7 @@ Do **not** create these for Gray; Gray creates them and pastes values where note
 | --- | --- | --- |
 | **Expo account** | Gray signs up at [expo.dev](https://expo.dev) | Used for `eas login` or `EXPO_TOKEN` |
 | **Expo access token** (optional CI) | Expo → Account settings → Access tokens | Shell env `EXPO_TOKEN` (never commit) |
-| **EAS project** | Created once via `eas init` / first build | Writes `extra.eas.projectId` into `mobile/app.config.ts` (or Expo dashboard) |
+| **EAS project** | Already linked: `@ryanbusker/daily-league` (`45c9a4a6-36dd-4099-a057-c3f9067e1956`) | Set in `mobile/app.config.ts` (`extra.eas.projectId` + `owner`) |
 | **Apple Developer Program** membership | Gray already has this | Used by EAS to manage certs/profiles |
 | **Apple ID** (for interactive credential flow) **or** **App Store Connect API key** | Apple Developer / ASC | EAS prompts on first `eas build` / `eas credentials`, **or** set ASC API key in Expo dashboard / `eas secret` |
 | **ASC App Store Connect App ID** (numeric) | After creating the iOS app in App Store Connect | `mobile/eas.json` → `submit.production.ios.ascAppId` |
@@ -40,15 +40,12 @@ From a machine with Node 20+ (Cloud Agent, laptop, or CI):
 cd mobile
 npm install
 npx eas-cli@latest login          # or: export EXPO_TOKEN=…
-npx eas-cli@latest init           # link/create EAS project; accept writing projectId
 ```
 
-Replace placeholders in `eas.json`:
+EAS project id and owner are already set in `app.config.ts`. Replace placeholders in `eas.json`:
 
 - `REPLACE_WITH_APP_STORE_CONNECT_APP_ID`
 - `REPLACE_WITH_APPLE_TEAM_ID`
-
-Replace `REPLACE_WITH_EAS_PROJECT_ID` in `app.config.ts` if `eas init` did not.
 
 In [App Store Connect](https://appstoreconnect.apple.com):
 
