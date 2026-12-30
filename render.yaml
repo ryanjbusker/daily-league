@@ -7,7 +7,7 @@ databases:
   - name: daily-league-db
     databaseName: daily_league
     plan: 0.1c-256mb
-    region: oregon
+    region: ohio
     postgresMajorVersion: "18"
     # Empty allow list: internal connections from the web service only.
     ipAllowList: []
@@ -16,7 +16,7 @@ services:
   - type: web
     name: daily-league
     runtime: node
-    region: oregon
+    region: ohio
     plan: 0.5c-512mb
     buildCommand: npm ci && npm run build
     preDeployCommand: npm run db:migrate

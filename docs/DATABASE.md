@@ -1,6 +1,6 @@
 # Database
 
-Daily League uses Render Postgres. The initial migration is `drizzle/0000_init.sql`. Drizzle's schema mirror is `src/lib/db/schema.ts`.
+Daily League uses Render Postgres. Migrations are `drizzle/0000_init.sql` and `drizzle/0001_league_play.sql`. Drizzle's schema mirror is `src/lib/db/schema.ts`.
 
 Apply migrations with:
 
@@ -184,6 +184,30 @@ Raw and normalized scores are stored separately. A correction marks the old row 
 | `updated_at` | timestamptz | |
 
 One active result is allowed per user, league, game, and date.
+
+### `score_corrections`
+
+A player asks to change one of their active scores. An owner or admin approves or rejects the request. Approval marks the old result `superseded` and inserts a new active row.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid | Primary key |
+| `result_id` | uuid | The active result being corrected |
+| `league_id` | uuid | References `leagues` |
+| `requested_by` | text | The player |
+| `proposed_raw` | numeric | |
+| `proposed_normalized` | numeric | 0–100 |
+| `scoring_config_id` | uuid | Config used for the proposed score |
+| `formula_version` | integer | |
+| `status` | text | `pending`, `approved`, or `rejected` |
+| `reviewed_by` | text | Owner or admin |
+| `reviewed_at` | timestamptz | |
+
+Only one pending correction is allowed per result.
+
+### `signup_invites`
+
+Holds the invite code from a successful signup check until the new account is joined to that league. The owner connection writes this table. It is not granted to the app role.
 
 ## Authorization
 

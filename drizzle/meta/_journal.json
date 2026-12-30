@@ -8,6 +8,13 @@
       "when": 1767052800000,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1767139200000,
+      "tag": "0001_league_play",
+      "breakpoints": true
     }
   ]
 }

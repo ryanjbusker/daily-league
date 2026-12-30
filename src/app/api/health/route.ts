@@ -17,7 +17,7 @@ export async function GET(): Promise<Response> {
 
   return Response.json({
     ok: true,
-    phase: 1,
+    phase: 2,
     database,
   });
 }

@@ -213,6 +213,40 @@ export const gameResults = pgTable(
   ],
 );
 
+export const scoreCorrections = pgTable(
+  "score_corrections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    resultId: uuid("result_id")
+      .notNull()
+      .references(() => gameResults.id, { onDelete: "cascade" }),
+    leagueId: uuid("league_id")
+      .notNull()
+      .references(() => leagues.id, { onDelete: "cascade" }),
+    requestedBy: text("requested_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    proposedRaw: numeric("proposed_raw", { precision: 12, scale: 4 }).notNull(),
+    proposedNormalized: numeric("proposed_normalized", {
+      precision: 6,
+      scale: 2,
+    }).notNull(),
+    scoringConfigId: uuid("scoring_config_id")
+      .notNull()
+      .references(() => scoringConfigs.id, { onDelete: "restrict" }),
+    formulaVersion: integer("formula_version").notNull(),
+    status: text("status").notNull().default("pending"),
+    reviewedBy: text("reviewed_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    index("score_corrections_league_status_idx").on(table.leagueId, table.status),
+  ],
+);
+
 export const authSchema = {
   user,
   session,

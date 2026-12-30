@@ -1,28 +1,27 @@
 # Open questions
 
-Nothing in this list has been created on Render.
-
 ## Decided
 
 - Scoring formulas, confirmed 29 December 2026: Krillion `raw / 700 * 100`, Noillirk `raw / 2500 * 100`, the Fermi log map, and MapTap `raw / 1000 * 100`.
 - Render account: `ryanjbusker@gmail.com`, workspace My Workspace (`tea-cvhld4ggph6c73ccva4g`).
 - Base paid plans: web `0.5c-512mb` and Postgres `0.1c-256mb`.
-- Public URL for now: the Render URL. Auth uses `RENDER_EXTERNAL_URL` until a custom domain exists.
+- Region: Ohio.
+- Postgres 18, database name `daily_league`.
+- Public URL for now: the Render URL. Auth uses `BETTER_AUTH_URL`, or `RENDER_EXTERNAL_URL` when that is unset.
 - Game dates use Central Time, `America/Chicago`.
+- Signup is invite-only.
+- First owner bootstrap: if `OWNER_EMAIL` is set, only that email may create the first account. Otherwise the first registered account becomes owner of the first league, named Daily League. After that league exists, new accounts need a league invite code.
+- No email provider yet. Verification and password-reset mail stay off. Resend can be added later through `src/lib/email`.
+- Daily puzzles only.
+- Leaderboard eligibility requires at least 50% participation.
+- Score corrections need owner or admin approval.
+- Krillion is always scored against 700.
+- Avatars are an optional `https` URL for now.
 
 ## Still open
 
-1. Which region? The Blueprint uses `oregon`. Region cannot change after the database or web service is created.
-2. Confirm Postgres major version `18` and database name `daily_league`. Neither can change after creation.
-3. The database allow list is empty, so only Render's private network can connect. Local development can use a separate Postgres database unless external IPs should be allowed later.
-4. Connect this repository as a Render Blueprint when the resources should be created. This project does not create them.
-5. Node is pinned to `24.24.0` in the Blueprint. Confirm that pin, or choose another supported version.
-6. Which email provider should send verification and password-reset messages?
-7. Should anyone be able to register, or only people with a league invite?
-8. Should email verification be required before a player can join a league?
-9. Who is the first league owner?
-10. Should a league require a minimum number of submitted games before a player appears on the leaderboard?
-11. Who may correct a submitted score, and does a correction need the league owner's approval?
-12. Do archive or practice puzzles count? The current proposal counts only the daily puzzle.
-13. Should a Krillion day whose achievable ceiling is below 700 still be scored against 700? Some secondary reports say a day can lack a 100-point answer. That claim is not on the official FAQ. The confirmed formula still uses 700.
-14. Avatar images cannot live on the web service disk. Where should they be stored when profiles are built?
+1. The database allow list is empty, so only Render's private network can connect. Local development uses a separate Postgres database.
+2. Node is pinned to `24.24.0` in the Blueprint.
+3. Which email provider should send verification and password-reset messages? Resend is the planned hook.
+4. Should email verification be required later, once mail exists?
+5. Where should avatar images be stored if uploads replace URL-only avatars?

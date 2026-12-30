@@ -1,0 +1,106 @@
+import "server-only";
+
+import { getPool } from "@/lib/db/client";
+import { requireMembership } from "@/lib/leagues/service";
+import { weightedAverage } from "@/lib/leaderboard/average";
+import { leagueGameDate } from "@/lib/results/game-date";
+import { participationRate } from "@/lib/statistics/participation";
+
+export interface LeaderboardRow {
+  userId: string;
+  displayName: string;
+  score: number | null;
+  participation: number | null;
+  submitted: number;
+  expected: number;
+  eligible: boolean;
+}
+
+function chicagoDate(value: Date): string {
+  return leagueGameDate(value);
+}
+
+function daysInclusive(start: string, end: string): number {
+  const startMs = Date.parse(`${start}T00:00:00Z`);
+  const endMs = Date.parse(`${end}T00:00:00Z`);
+  return Math.floor((endMs - startMs) / 86_400_000) + 1;
+}
+
+export async function leagueLeaderboard(
+  userId: string,
+  leagueId: string,
+): Promise<LeaderboardRow[]> {
+  await requireMembership(userId, leagueId);
+  const pool = getPool();
+
+  const league = await pool.query<{ created_at: Date; settings: { participationMinimum?: number } }>(
+    "SELECT created_at, settings FROM leagues WHERE id = $1",
+    [leagueId],
+  );
+  const created = league.rows[0];
+  if (!created) return [];
+
+  const games = await pool.query<{ game_id: string; weight: string }>(
+    `SELECT game_id, weight::text
+     FROM league_games
+     WHERE league_id = $1 AND active = true`,
+    [leagueId],
+  );
+  const weights = new Map(games.rows.map((row) => [row.game_id, Number(row.weight)]));
+  const today = leagueGameDate();
+  const start = chicagoDate(new Date(created.created_at));
+  const dayCount = Math.max(1, daysInclusive(start, today));
+  const expected = dayCount * games.rows.length;
+  const minimum = created.settings?.participationMinimum ?? 0.5;
+
+  const members = await pool.query<{ user_id: string; display_name: string }>(
+    `SELECT league_members.user_id, profiles.display_name
+     FROM league_members
+     JOIN profiles ON profiles.user_id = league_members.user_id
+     WHERE league_members.league_id = $1
+       AND league_members.status = 'active'`,
+    [leagueId],
+  );
+
+  const results = await pool.query<{
+    user_id: string;
+    game_id: string;
+    normalized_score: string;
+  }>(
+    `SELECT user_id, game_id, normalized_score::text
+     FROM game_results
+     WHERE league_id = $1
+       AND status = 'active'
+       AND game_date >= $2
+       AND game_date <= $3`,
+    [leagueId, start, today],
+  );
+
+  const byUser = new Map<string, { normalizedScore: number; weight: number }[]>();
+  for (const row of results.rows) {
+    const weight = weights.get(row.game_id);
+    if (!weight) continue;
+    const list = byUser.get(row.user_id) ?? [];
+    list.push({ normalizedScore: Number(row.normalized_score), weight });
+    byUser.set(row.user_id, list);
+  }
+
+  const rows = members.rows.map((member) => {
+    const entries = byUser.get(member.user_id) ?? [];
+    const participation = participationRate(entries.length, expected);
+    return {
+      userId: member.user_id,
+      displayName: member.display_name,
+      score: weightedAverage(entries),
+      participation,
+      submitted: entries.length,
+      expected,
+      eligible: participation !== null && participation >= minimum,
+    };
+  });
+
+  return rows.sort((a, b) => {
+    if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
+    return (b.score ?? -1) - (a.score ?? -1);
+  });
+}

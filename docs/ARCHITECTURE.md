@@ -1,6 +1,6 @@
 # Architecture
 
-Daily League is a multi-user leaderboard for friends who play the same daily games. Phase 1 sets the application shape, scoring rules, and data model. It does not ship accounts, league management, or result submission.
+Daily League is a multi-user leaderboard for friends who play the same daily games. The app covers invite-only accounts, leagues, daily score submission, corrections, and a basic leaderboard.
 
 ## Hosting
 
@@ -8,7 +8,7 @@ Gray chose Render for the whole stack: a Render web service runs the Next.js app
 
 That choice replaces the earlier Supabase and Vercel plan. Render already holds the database and the app in one workspace, the web service can use the database's private connection string, and one Blueprint can describe both resources. Secrets stay in Render environment variables and are read only on the server.
 
-`render.yaml` describes the web service and the database. It does not create them. Daily League belongs in the Render workspace for `ryanjbusker@gmail.com`, named My Workspace. The Blueprint uses the base paid plans: web `0.5c-512mb` and Postgres `0.1c-256mb`. Until a custom domain exists, auth uses the Render URL from `RENDER_EXTERNAL_URL`.
+`render.yaml` describes the web service and the database in Ohio. Daily League belongs in the Render workspace for `ryanjbusker@gmail.com`, named My Workspace. The Blueprint uses the base paid plans: web `0.5c-512mb` and Postgres `0.1c-256mb`. Until a custom domain exists, auth uses `BETTER_AUTH_URL`, or the Render URL from `RENDER_EXTERNAL_URL`.
 
 The web service binds to `0.0.0.0` and listens on `PORT`. The filesystem is ephemeral, so uploads and local files are not durable storage. Free web services spin down after inactivity, and free Postgres databases expire, so the Blueprint uses those paid plans.
 
@@ -22,15 +22,15 @@ Code is grouped by job:
 
 | Area | Path | Phase 1 state |
 | --- | --- | --- |
-| Auth | `src/lib/auth` | Better Auth server module and `/api/auth` routes. No sign-in screens yet. |
+| Auth | `src/lib/auth` | Better Auth, invite-only signup, and the first-owner bootstrap. |
 | Database | `src/lib/db` | Drizzle schema, connection helper, and membership-scoped data access. |
-| Leagues | `src/lib/leagues` | Membership check used by data access. |
+| Leagues | `src/lib/leagues` | Create, join, members, roles, and enabled games. |
 | Games | `src/lib/games` | Re-exports the scoring registry. |
 | Scoring | `src/lib/scoring` | Independent scoring engine and per-game configs. |
-| Results | `src/lib/results` | Result status names. Submission comes later. |
+| Results | `src/lib/results` | Daily submission, duplicate prevention, and corrections. |
 | Leaderboard | `src/lib/leaderboard` | Weighted average of normalized scores. |
 | Statistics | `src/lib/statistics` | Participation rate. Missing games are not zeros. |
-| UI | `src/app`, `src/components` | Dark Phase 1 landing page and health check. |
+| UI | `src/app`, `src/components` | Dark, mobile-friendly screens for auth, leagues, scores, and the leaderboard. |
 
 ## Auth
 
@@ -38,9 +38,11 @@ Auth is Better Auth, stored in the same Postgres database.
 
 Better Auth is the better fit for a new self-hosted app on plain Postgres. Email and password sign-up, password hashing, sessions, verification records, and rate limiting are built in. Auth.js can do email and password, but its credentials provider leaves hashing, reset, and verification to the application, and Auth.js is in maintenance. Better Auth has a Drizzle adapter and database sessions, which suits a long-lived leaderboard.
 
-The browser never receives `DATABASE_URL` or `BETTER_AUTH_SECRET`. There are no `NEXT_PUBLIC_` secrets. Auth routes return 503 until those server variables exist, so the Phase 1 site can boot before the database is provisioned.
+The browser never receives `DATABASE_URL` or `BETTER_AUTH_SECRET`. There are no `NEXT_PUBLIC_` secrets. Auth routes return 503 until those server variables exist.
 
-Password reset and email verification need an email provider. That choice is still open.
+Signup is invite-only. The first league is created for the bootstrap owner: the `OWNER_EMAIL` account when that variable is set, otherwise the first registered account. After that league exists, a new account needs a league invite code. The signup check runs on the Better Auth API, not only on the form.
+
+Password reset and email verification stay off until an email provider is wired. `src/lib/email` is the Resend hook.
 
 ## Authorization
 
