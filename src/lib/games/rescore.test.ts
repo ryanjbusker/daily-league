@@ -15,6 +15,7 @@ const base: GameFormValues = {
   minRaw: 0,
   maxRaw: 100,
   parserMode: "none",
+  sitePatterns: "",
 };
 
 describe("scoringFormChanged", () => {

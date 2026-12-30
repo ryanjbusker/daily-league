@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Krillion fixture</title>
+  </head>
+  <body>
+    <h1>Krillion fixture</h1>
+    <button id="share">Share</button>
+    <pre id="out"></pre>
+    <script>
+      // Mirrors what the real game does: Share copies text via clipboard.writeText
+      const SHARE = "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟";
+      document.getElementById("share").addEventListener("click", async () => {
+        await navigator.clipboard.writeText(SHARE);
+        document.getElementById("out").textContent = "copied";
+      });
+    </script>
+  </body>
+</html>

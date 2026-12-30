@@ -1,0 +1,67 @@
+body {
+  margin: 0;
+  font: 13px/1.4 system-ui, sans-serif;
+  color: #111;
+  background: #f7f7f5;
+  min-width: 300px;
+}
+main {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+h1 {
+  font-size: 16px;
+  margin: 0;
+}
+h2 {
+  font-size: 13px;
+  margin: 8px 0 4px;
+}
+.muted {
+  color: #666;
+  margin: 0;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+label.row {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+input[type="url"],
+input[type="password"],
+input[type="text"] {
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+button {
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: #111;
+  color: #fff;
+  cursor: pointer;
+}
+button.secondary {
+  background: #2563eb;
+}
+button.ghost {
+  background: transparent;
+  color: #444;
+  border: 1px solid #ccc;
+}
+ul {
+  margin: 0;
+  padding-left: 18px;
+}

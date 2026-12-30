@@ -25,6 +25,7 @@ const defaults: GameFormValues = {
   parserPattern: "",
   parserHeader: "",
   parserPuzzleEpoch: "",
+  sitePatterns: "",
 };
 
 export default async function NewGamePage({

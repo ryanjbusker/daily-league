@@ -4,6 +4,7 @@ import {
   gameFormSchema,
   gameFormToParserConfig,
   gameFormToScoringConfig,
+  gameFormToSitePatterns,
   slugifyGameName,
   type GameFormValues,
 } from "@/lib/games/game-form-schema";
@@ -106,6 +107,7 @@ function formDefaultsFromConfig(
     url: string | null;
     weight: string;
     parserConfig?: ParserConfig;
+    sitePatterns?: string[];
   },
 ): GameFormValues {
   const scoringKind = scoringKindFromConfig(config);
@@ -137,6 +139,7 @@ function formDefaultsFromConfig(
       parser && "mode" in parser && parser.mode === "regex"
         ? parser.puzzleEpoch ?? ""
         : "",
+    sitePatterns: (meta.sitePatterns ?? []).join("\n"),
   };
   return gameFormSchema.parse(defaults);
 }
@@ -239,6 +242,7 @@ export async function getGameEditorModel(
     inputKind: InputKind;
     leagueId: string | null;
     parserConfig: ParserConfig;
+    sitePatterns: string[] | null;
     active: boolean;
     weight: string;
     pinnedConfigId: string | null;
@@ -251,6 +255,7 @@ export async function getGameEditorModel(
        games.input_kind AS "inputKind",
        games.league_id AS "leagueId",
        COALESCE(games.parser_config, '{}'::jsonb) AS "parserConfig",
+       games.site_patterns AS "sitePatterns",
        league_games.active,
        league_games.weight::text AS weight,
        league_games.scoring_config_id AS "pinnedConfigId"
@@ -315,6 +320,7 @@ export async function getGameEditorModel(
       url: row.url,
       weight: row.weight,
       parserConfig: row.parserConfig,
+      sitePatterns: row.sitePatterns ?? [],
     }),
     versions: versions.rows,
   };
@@ -357,6 +363,7 @@ export async function createLeagueGame(
   const values = gameFormSchema.parse(rawValues);
   const { config, inputKind } = gameFormToScoringConfig(values, 1);
   const parserConfig = gameFormToParserConfig(values);
+  const sitePatterns = gameFormToSitePatterns(values);
   const slug = await uniqueLeagueSlug(leagueId, values.name);
 
   const pool = getPool();
@@ -364,8 +371,8 @@ export async function createLeagueGame(
   try {
     await client.query("BEGIN");
     const game = await client.query<{ id: string }>(
-      `INSERT INTO games (league_id, slug, name, description, url, input_kind, parser_config, active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, true)
+      `INSERT INTO games (league_id, slug, name, description, url, input_kind, parser_config, site_patterns, active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::text[], true)
        RETURNING id`,
       [
         leagueId,
@@ -375,6 +382,7 @@ export async function createLeagueGame(
         values.url,
         inputKind,
         JSON.stringify(parserConfig),
+        sitePatterns,
       ],
     );
     const gameId = game.rows[0].id;
@@ -434,6 +442,7 @@ export async function updateLeagueGame(
 
     if (!editor.isCatalog) {
       const parserConfig = gameFormToParserConfig(values);
+      const sitePatterns = gameFormToSitePatterns(values);
       await client.query(
         `UPDATE games
          SET name = $3,
@@ -441,6 +450,7 @@ export async function updateLeagueGame(
              url = $5,
              input_kind = $6,
              parser_config = $7::jsonb,
+             site_patterns = $8::text[],
              updated_at = now()
          WHERE id = $1 AND league_id = $2`,
         [
@@ -451,6 +461,7 @@ export async function updateLeagueGame(
           values.url,
           inputKind,
           JSON.stringify(parserConfig),
+          sitePatterns,
         ],
       );
     }

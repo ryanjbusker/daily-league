@@ -4,9 +4,11 @@ import {
   unlinkIdentityAction,
   updateAvatarAction,
 } from "@/app/actions";
+import { ExtensionConnect } from "@/components/extension-connect";
 import { FormError } from "@/components/form-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { listApiTokens } from "@/lib/api-tokens/tokens";
 import { listIdentitiesForUser } from "@/lib/ingest/identities";
 import { listLeagues } from "@/lib/leagues/service";
 import { requireUser } from "@/lib/session";
@@ -22,6 +24,7 @@ export default async function LeaguesPage({
   const { error } = await searchParams;
   const leagues = await listLeagues(user.id);
   const identities = await listIdentitiesForUser(user.id);
+  const tokens = await listApiTokens(user.id);
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
@@ -148,6 +151,51 @@ export default async function LeaguesPage({
               Link
             </Button>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Connect Chrome extension</CardTitle>
+          <CardDescription>
+            One-tap capture from Krillion, Noillirk, Fermi, and MapTap. Load the
+            unpacked zip in chrome://extensions (Developer mode).
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ExtensionConnect
+            tokens={tokens}
+            downloadHref="/downloads/daily-league-extension.zip"
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>iPhone Shortcut</CardTitle>
+          <CardDescription>
+            Share Sheet → Submit to Daily League using the same personal token.
+            Exact steps in docs/IOS_SHORTCUT.md.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Create a token above (or reuse the extension token).</li>
+            <li>
+              In Shortcuts, add a shortcut that accepts Text, then Get Contents
+              of URL → POST to{" "}
+              <code className="font-mono text-xs">/api/ingest/shortcut</code>{" "}
+              with Authorization Bearer and JSON body {"{"}&quot;text&quot;: …{"}"}.
+            </li>
+            <li>Add the shortcut to the Share Sheet.</li>
+          </ol>
+          <p className="mt-3">
+            Full walkthrough:{" "}
+            <a className="underline" href="/docs/ios-shortcut">
+              iOS Shortcut setup
+            </a>
+            .
+          </p>
         </CardContent>
       </Card>
     </main>

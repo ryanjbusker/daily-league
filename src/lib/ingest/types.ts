@@ -1,5 +1,8 @@
 export type IngestChannel =
   | "web"
+  | "extension"
+  | "shortcut"
+  | "share_target"
   | "imessage"
   | "teams"
   | "discord"

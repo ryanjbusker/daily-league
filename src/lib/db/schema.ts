@@ -106,10 +106,29 @@ export const games = pgTable(
     url: text("url"),
     inputKind: text("input_kind").notNull().default("number"),
     parserConfig: jsonb("parser_config").notNull().default({}),
+    sitePatterns: text("site_patterns").array().notNull().default([]),
     active: boolean("active").notNull().default(true),
     ...timestamps,
   },
   (table) => [index("games_league_id_idx").on(table.leagueId)],
+);
+
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenPrefix: text("token_prefix").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    scopes: text("scopes").array().notNull().default(["ingest"]),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [index("api_tokens_user_id_idx").on(table.userId)],
 );
 
 export const scoringConfigs = pgTable(

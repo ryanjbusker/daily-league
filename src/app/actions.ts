@@ -16,6 +16,10 @@ import {
 import type { ScoringApplyMode } from "@/lib/games/scoring-changed";
 import type { RescorePreview } from "@/lib/games/rescore-types";
 import {
+  createApiToken,
+  revokeApiToken,
+} from "@/lib/api-tokens/tokens";
+import {
   linkIdentity,
   unlinkIdentity,
   verifyIdentityAsManager,
@@ -406,4 +410,39 @@ export async function verifyIdentityAction(formData: FormData) {
   }
   revalidatePath(`/leagues/${leagueId}/manage`);
   redirect(`/leagues/${leagueId}/manage`);
+}
+
+export async function createApiTokenAction(formData: FormData): Promise<{
+  error?: string;
+  token?: string;
+  tokenId?: string;
+  tokenPrefix?: string;
+}> {
+  const user = await requireUser();
+  try {
+    const created = await createApiToken(
+      user.id,
+      String(formData.get("name") ?? "Chrome extension"),
+    );
+    revalidatePath("/leagues");
+    revalidatePath("/extension/connect");
+    return {
+      token: created.token,
+      tokenId: created.row.id,
+      tokenPrefix: created.row.tokenPrefix,
+    };
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+}
+
+export async function revokeApiTokenAction(formData: FormData) {
+  const user = await requireUser();
+  try {
+    await revokeApiToken(user.id, String(formData.get("tokenId") ?? ""));
+  } catch (error) {
+    redirectWithError("/leagues", error);
+  }
+  revalidatePath("/leagues");
+  redirect("/leagues");
 }

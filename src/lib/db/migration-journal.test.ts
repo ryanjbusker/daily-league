@@ -84,6 +84,6 @@ describe("assertMigrationJournal", () => {
 
   it("validates the real drizzle journal in the repo", () => {
     const journal = assertMigrationJournal("./drizzle");
-    expect(journal.entries.at(-1)?.tag).toBe("0004_ingest");
+    expect(journal.entries.at(-1)?.tag).toBe("0005_one_tap_capture");
   });
 });
