@@ -1,7 +1,13 @@
 import "server-only";
 
 import { getPool } from "@/lib/db/client";
+import {
+  inputKindForScoringKind,
+  scoringKindFromConfig,
+} from "@/lib/games/scoring-kind";
 import { createInviteCode } from "@/lib/ids";
+import { scoringConfigFromRow } from "@/lib/scoring/from-row";
+import type { ScoringParams } from "@/lib/scoring/types";
 
 export type LeagueRole = "owner" | "admin" | "member";
 
@@ -33,8 +39,13 @@ export interface LeagueGameRow {
   gameId: string;
   slug: string;
   name: string;
+  description: string;
+  url: string | null;
+  inputKind: "number" | "decimal" | "time" | "percent";
   active: boolean;
   weight: string;
+  formulaVersion: number;
+  scoringKind: string;
 }
 
 const DEFAULT_SETTINGS = {
@@ -76,6 +87,7 @@ async function enableAllGames(
        ON scoring_configs.game_id = games.id
       AND scoring_configs.version = 1
      WHERE games.active = true
+       AND games.league_id IS NULL
      ON CONFLICT (league_id, game_id) DO NOTHING`,
     [leagueId],
   );
@@ -247,20 +259,78 @@ export async function listLeagueGames(
   leagueId: string,
 ): Promise<LeagueGameRow[]> {
   await requireMembership(userId, leagueId);
-  const result = await getPool().query<LeagueGameRow>(
+  const result = await getPool().query<{
+    gameId: string;
+    slug: string;
+    name: string;
+    description: string;
+    url: string | null;
+    inputKind: LeagueGameRow["inputKind"];
+    active: boolean;
+    weight: string;
+    formulaVersion: number;
+    formulaType: string;
+    direction: string;
+    minRaw: string;
+    maxRaw: string;
+    params: ScoringParams | null;
+  }>(
     `SELECT
        games.id AS "gameId",
        games.slug,
        games.name,
+       games.description,
+       games.url,
+       games.input_kind AS "inputKind",
        league_games.active,
-       league_games.weight::text AS weight
+       league_games.weight::text AS weight,
+       scoring_configs.version AS "formulaVersion",
+       scoring_configs.formula_type AS "formulaType",
+       scoring_configs.direction,
+       scoring_configs.min_raw::text AS "minRaw",
+       scoring_configs.max_raw::text AS "maxRaw",
+       scoring_configs.params
      FROM league_games
      JOIN games ON games.id = league_games.game_id
+     JOIN scoring_configs
+       ON scoring_configs.id = COALESCE(
+         league_games.scoring_config_id,
+         (
+           SELECT id FROM scoring_configs
+           WHERE game_id = games.id
+           ORDER BY version DESC
+           LIMIT 1
+         )
+       )
      WHERE league_games.league_id = $1
+       AND (games.league_id IS NULL OR games.league_id = $1)
      ORDER BY games.name`,
     [leagueId],
   );
-  return result.rows;
+
+  return result.rows.map((row) => {
+    const config = scoringConfigFromRow({
+      version: row.formulaVersion,
+      formula_type: row.formulaType,
+      direction: row.direction,
+      min_raw: row.minRaw,
+      max_raw: row.maxRaw,
+      params: row.params,
+    });
+    const scoringKind = scoringKindFromConfig(config);
+    return {
+      gameId: row.gameId,
+      slug: row.slug,
+      name: row.name,
+      description: row.description,
+      url: row.url,
+      inputKind: inputKindForScoringKind(scoringKind),
+      active: row.active,
+      weight: row.weight,
+      formulaVersion: row.formulaVersion,
+      scoringKind,
+    };
+  });
 }
 
 export async function setLeagueGameActive(

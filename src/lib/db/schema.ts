@@ -94,14 +94,22 @@ export const profiles = pgTable("profiles", {
   ...timestamps,
 });
 
-export const games = pgTable("games", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  description: text("description").notNull(),
-  active: boolean("active").notNull().default(true),
-  ...timestamps,
-});
+export const games = pgTable(
+  "games",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Null = seeded catalog game shared across leagues. Set = league-owned custom game.
+    leagueId: uuid("league_id"),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    url: text("url"),
+    inputKind: text("input_kind").notNull().default("number"),
+    active: boolean("active").notNull().default(true),
+    ...timestamps,
+  },
+  (table) => [index("games_league_id_idx").on(table.leagueId)],
+);
 
 export const scoringConfigs = pgTable(
   "scoring_configs",

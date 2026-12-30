@@ -15,6 +15,13 @@
       "when": 1767139200000,
       "tag": "0001_league_play",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1767105600000,
+      "tag": "0002_configurable_games",
+      "breakpoints": true
     }
   ]
 }

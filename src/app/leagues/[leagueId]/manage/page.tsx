@@ -1,15 +1,17 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { reviewCorrectionAction, setGameActiveAction } from "@/app/actions";
 import { FormError } from "@/components/form-error";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { listManagedLeagueGames } from "@/lib/games/manage";
 import {
   canManageLeague,
   getLeague,
-  listLeagueGames,
 } from "@/lib/leagues/service";
 import { listPendingCorrections } from "@/lib/results/service";
 import { requireUser } from "@/lib/session";
+import { cn } from "cn";
 
 export const instant = false;
 
@@ -26,7 +28,7 @@ export default async function ManagePage({
   const league = await getLeague(user.id, leagueId);
   if (!canManageLeague(league.role)) notFound();
 
-  const games = await listLeagueGames(user.id, leagueId);
+  const games = await listManagedLeagueGames(user.id, leagueId);
   const corrections = await listPendingCorrections(user.id, leagueId);
 
   return (
@@ -45,27 +47,61 @@ export default async function ManagePage({
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Games</CardTitle>
-          <CardDescription>All four games start enabled. Keep at least one on.</CardDescription>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <CardTitle>Games</CardTitle>
+            <CardDescription>
+              Enable games, set weights, and edit scoring. Keep at least one on.
+            </CardDescription>
+          </div>
+          <Link
+            href={`/leagues/${leagueId}/manage/games/new`}
+            className={cn(buttonVariants())}
+          >
+            Add game
+          </Link>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {games.map((game) => (
-            <form
+            <div
               key={game.gameId}
-              action={setGameActiveAction}
-              className="flex items-center justify-between gap-3"
+              className="flex flex-col gap-3 border-b border-border/70 pb-3 last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
             >
-              <input type="hidden" name="leagueId" value={leagueId} />
-              <input type="hidden" name="gameId" value={game.gameId} />
-              <input type="hidden" name="active" value={game.active ? "false" : "true"} />
-              <span>
-                {game.name} · {game.active ? "enabled" : "disabled"}
-              </span>
-              <Button type="submit" variant="outline" size="sm">
-                {game.active ? "Disable" : "Enable"}
-              </Button>
-            </form>
+              <div className="min-w-0">
+                <p className="font-medium">
+                  {game.name}
+                  {game.isCatalog ? (
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                      catalog
+                    </span>
+                  ) : null}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {game.active ? "enabled" : "disabled"} · weight {game.weight} · v
+                  {game.formulaVersion} · {game.scoringKind}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={`/leagues/${leagueId}/manage/games/${game.gameId}`}
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                >
+                  Edit
+                </Link>
+                <form action={setGameActiveAction}>
+                  <input type="hidden" name="leagueId" value={leagueId} />
+                  <input type="hidden" name="gameId" value={game.gameId} />
+                  <input
+                    type="hidden"
+                    name="active"
+                    value={game.active ? "false" : "true"}
+                  />
+                  <Button type="submit" variant="outline" size="sm">
+                    {game.active ? "Disable" : "Enable"}
+                  </Button>
+                </form>
+              </div>
+            </div>
           ))}
         </CardContent>
       </Card>

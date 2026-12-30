@@ -27,6 +27,23 @@ function assertConfig(config: ScoringConfig): void {
   if (config.maxRaw < config.minRaw) {
     throw new ScoringError("maxRaw must be greater than or equal to minRaw");
   }
+  const curve = config.params?.curveExponent;
+  if (curve !== undefined) {
+    assertFinite(curve, "curveExponent");
+    if (curve <= 0) {
+      throw new ScoringError("curveExponent must be greater than 0");
+    }
+  }
+}
+
+/**
+ * Apply an optional curve to a 0–1 ratio.
+ * Exponent > 1 keeps mid scores lower and rewards the top end more.
+ */
+export function applyCurve(ratio: number, curveExponent = 1): number {
+  const clamped = clamp(ratio, 0, 1);
+  if (curveExponent === 1) return clamped;
+  return clamp(Math.pow(clamped, curveExponent), 0, 1);
 }
 
 function linearScore(raw: number, config: ScoringConfig): number {
@@ -39,7 +56,7 @@ function linearScore(raw: number, config: ScoringConfig): number {
     config.direction === "higher_is_better"
       ? (clamped - config.minRaw) / span
       : (config.maxRaw - clamped) / span;
-  return ratio * 100;
+  return applyCurve(ratio, config.params?.curveExponent) * 100;
 }
 
 function closenessScore(raw: number, config: ScoringConfig): number {
@@ -51,7 +68,8 @@ function closenessScore(raw: number, config: ScoringConfig): number {
   if (config.direction !== "higher_is_better") {
     throw new ScoringError("closeness scoring is higher-is-better");
   }
-  return clamp(raw / perfect, 0, 1) * 100;
+  const ratio = clamp(raw / perfect, 0, 1);
+  return applyCurve(ratio, config.params?.curveExponent) * 100;
 }
 
 function logMultiplierScore(raw: number, config: ScoringConfig): number {
@@ -69,7 +87,8 @@ function logMultiplierScore(raw: number, config: ScoringConfig): number {
   }
   const clamped = clamp(raw, perfect, worst);
   const ratio = Math.log(clamped / perfect) / Math.log(worst / perfect);
-  return (1 - ratio) * 100;
+  // ratio 0 at perfect → score 100; ratio 1 at worst → score 0
+  return applyCurve(1 - ratio, config.params?.curveExponent) * 100;
 }
 
 function interpolate(raw: number, points: PiecewisePoint[]): number {

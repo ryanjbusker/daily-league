@@ -9,7 +9,7 @@ import {
 import { leagueGameDate } from "@/lib/results/game-date";
 import { scoreWithConfig } from "@/lib/scoring/engine";
 import { scoringConfigFromRow } from "@/lib/scoring/from-row";
-import { getGameScoring } from "@/lib/scoring/registry";
+import { validateRawAgainstConfig } from "@/lib/scoring/validate-raw";
 import type { ScoringParams } from "@/lib/scoring/types";
 
 export interface SubmissionRow {
@@ -87,16 +87,20 @@ async function activeGameConfig(leagueId: string, gameId: string) {
   return row;
 }
 
-function scoreRaw(slug: string, rawScore: number, row: {
-  version: number;
-  formula_type: string;
-  direction: string;
-  min_raw: string;
-  max_raw: string;
-  params: ScoringParams | null;
-}) {
-  getGameScoring(slug).validateRaw(rawScore);
-  return scoreWithConfig(rawScore, scoringConfigFromRow(row));
+function scoreRaw(
+  rawScore: number,
+  row: {
+    version: number;
+    formula_type: string;
+    direction: string;
+    min_raw: string;
+    max_raw: string;
+    params: ScoringParams | null;
+  },
+) {
+  const config = scoringConfigFromRow(row);
+  validateRawAgainstConfig(rawScore, config);
+  return scoreWithConfig(rawScore, config);
 }
 
 export async function submitResult(input: {
@@ -109,7 +113,7 @@ export async function submitResult(input: {
   await requireMembership(input.userId, input.leagueId);
   assertGameDate(input.gameDate);
   const config = await activeGameConfig(input.leagueId, input.gameId);
-  const scored = scoreRaw(config.slug, input.rawScore, config);
+  const scored = scoreRaw(input.rawScore, config);
 
   try {
     await getPool().query(
@@ -194,7 +198,7 @@ export async function requestCorrection(input: {
     throw new LeagueError("You can only correct your own submission");
   }
   const config = await activeGameConfig(input.leagueId, row.game_id);
-  const scored = scoreRaw(row.slug, input.rawScore, config);
+  const scored = scoreRaw(input.rawScore, config);
 
   try {
     await getPool().query(

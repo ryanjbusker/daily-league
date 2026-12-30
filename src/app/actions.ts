@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { GameFormValues } from "@/lib/games/game-form-schema";
+import { createLeagueGame, updateLeagueGame } from "@/lib/games/manage";
 import {
   createLeagueForOwner,
   joinLeagueByInvite,
@@ -16,6 +18,7 @@ import {
   submitResult,
 } from "@/lib/results/service";
 import { requireUser } from "@/lib/session";
+import { ZodError } from "zod";
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";
@@ -154,4 +157,44 @@ export async function updateAvatarAction(formData: FormData) {
   }
   revalidatePath("/leagues");
   redirect("/leagues");
+}
+
+export async function createGameAction(
+  leagueId: string,
+  values: GameFormValues,
+): Promise<{ error?: string } | void> {
+  const user = await requireUser();
+  try {
+    const gameId = await createLeagueGame(user.id, leagueId, values);
+    revalidatePath(`/leagues/${leagueId}`);
+    revalidatePath(`/leagues/${leagueId}/manage`);
+    revalidatePath(`/leagues/${leagueId}/submit`);
+    redirect(`/leagues/${leagueId}/manage/games/${gameId}`);
+  } catch (error) {
+    if (error instanceof LeagueError || error instanceof ZodError) {
+      return { error: messageOf(error) };
+    }
+    throw error;
+  }
+}
+
+export async function updateGameAction(
+  leagueId: string,
+  gameId: string,
+  values: GameFormValues,
+): Promise<{ error?: string } | void> {
+  const user = await requireUser();
+  try {
+    await updateLeagueGame(user.id, leagueId, gameId, values);
+    revalidatePath(`/leagues/${leagueId}`);
+    revalidatePath(`/leagues/${leagueId}/manage`);
+    revalidatePath(`/leagues/${leagueId}/manage/games/${gameId}`);
+    revalidatePath(`/leagues/${leagueId}/submit`);
+    redirect(`/leagues/${leagueId}/manage/games/${gameId}`);
+  } catch (error) {
+    if (error instanceof LeagueError || error instanceof ZodError) {
+      return { error: messageOf(error) };
+    }
+    throw error;
+  }
 }
