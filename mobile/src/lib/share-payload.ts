@@ -1,0 +1,145 @@
+import type { IngestResult, ShareOutcome, SharePayload } from "./types";
+
+/**
+ * Normalize content from the iOS share sheet (or Quick paste) into an ingest body.
+ */
+export function buildIngestBody(payload: SharePayload): {
+  text: string | null;
+  images: string[];
+} {
+  const images = (payload.images ?? []).filter(Boolean);
+  const chunks: string[] = [];
+
+  if (payload.text?.trim()) {
+    chunks.push(payload.text.trim());
+  }
+  if (payload.url?.trim() && !chunks.some((c) => c.includes(payload.url!.trim()))) {
+    chunks.push(payload.url.trim());
+  }
+
+  const text = chunks.length > 0 ? chunks.join("\n") : null;
+  return { text, images };
+}
+
+export function isEmptySharePayload(payload: SharePayload): boolean {
+  const { text, images } = buildIngestBody(payload);
+  return !text && images.length === 0;
+}
+
+/**
+ * Map an IngestResult into a compact share-extension result sheet model.
+ */
+export function outcomeFromIngestResult(result: IngestResult): ShareOutcome {
+  const created = result.createdResultIds ?? [];
+  const duplicates = result.items.filter((i) => i.status === "duplicate");
+  const ready = result.items.filter((i) => i.status === "ready");
+  const submittedItems = result.items.filter(
+    (i) => i.status === "ready" || (result.status === "submitted" && i.status !== "error"),
+  );
+  const primary =
+    submittedItems[0] ?? ready[0] ?? duplicates[0] ?? result.items[0];
+
+  if (result.status === "error" && result.items.length === 0 && result.failures.length > 0) {
+    return {
+      kind: "couldnt_read",
+      title: "Couldn't read this",
+      detail: result.failures[0]?.reason ?? result.errorMessage,
+      createdResultIds: created,
+      ingestMessageId: result.ingestMessageId,
+    };
+  }
+
+  if (duplicates.length > 0 && created.length === 0 && ready.length === 0) {
+    return {
+      kind: "already_submitted",
+      title: "Already submitted",
+      detail: primary?.error ?? "This score is already on the board.",
+      gameName: primary?.gameName,
+      rawScore: primary?.parsed.rawScore,
+      normalizedScore: primary?.normalizedScore ?? null,
+      createdResultIds: created,
+      ingestMessageId: result.ingestMessageId,
+    };
+  }
+
+  if (result.status === "needs_review") {
+    return {
+      kind: "needs_review",
+      title: "Needs review",
+      detail: result.errorMessage ?? "We couldn't auto-submit this share.",
+      gameName: primary?.gameName,
+      rawScore: primary?.parsed.rawScore,
+      normalizedScore: primary?.normalizedScore ?? null,
+      createdResultIds: created,
+      ingestMessageId: result.ingestMessageId,
+    };
+  }
+
+  if (result.status === "submitted" || created.length > 0) {
+    return {
+      kind: "submitted",
+      title: primary?.gameName ?? "Submitted",
+      detail:
+        primary != null
+          ? `Raw ${primary.parsed.rawScore}` +
+            (primary.normalizedScore != null
+              ? ` · Normalized ${primary.normalizedScore}`
+              : "")
+          : undefined,
+      gameName: primary?.gameName,
+      rawScore: primary?.parsed.rawScore,
+      normalizedScore: primary?.normalizedScore ?? null,
+      createdResultIds: created,
+      ingestMessageId: result.ingestMessageId,
+    };
+  }
+
+  if (result.failures.length > 0 && result.items.length === 0) {
+    return {
+      kind: "couldnt_read",
+      title: "Couldn't read this",
+      detail: result.failures[0]?.reason,
+      createdResultIds: created,
+      ingestMessageId: result.ingestMessageId,
+    };
+  }
+
+  return {
+    kind: "error",
+    title: "Something went wrong",
+    detail: result.errorMessage ?? "Ingest did not complete.",
+    createdResultIds: created,
+    ingestMessageId: result.ingestMessageId,
+  };
+}
+
+/**
+ * Extract a personal API token from a paste or deep-link URL.
+ * Accepts raw tokens or `dailyleague://connect?token=…` / https profile links with `?token=`.
+ */
+export function extractTokenFromInput(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (/^https?:\/\//i.test(trimmed) || /^dailyleague:\/\//i.test(trimmed)) {
+    try {
+      const url = new URL(trimmed);
+      const fromQuery =
+        url.searchParams.get("token") ?? url.searchParams.get("api_token");
+      if (fromQuery?.trim()) return fromQuery.trim();
+      const hash = url.hash.replace(/^#/, "");
+      if (hash.startsWith("token=")) {
+        return decodeURIComponent(hash.slice("token=".length)).trim() || null;
+      }
+    } catch {
+      // fall through to raw token
+    }
+  }
+
+  // Bare token: no whitespace, reasonable length
+  if (!/\s/.test(trimmed) && trimmed.length >= 16) {
+    return trimmed;
+  }
+
+  return null;
+}

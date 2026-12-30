@@ -39,6 +39,7 @@ There is no email provider yet. Verification and password-reset mail stay off. `
 - [Architecture](docs/ARCHITECTURE.md)
 - [Database](docs/DATABASE.md)
 - [Scoring spec](docs/SCORING_SPEC.md)
+- [iOS app (Expo / EAS / TestFlight)](docs/IOS_APP.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Open questions](docs/OPEN_QUESTIONS.md)
 
