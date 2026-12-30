@@ -48,6 +48,16 @@ export const REQUIRED_SCHEMA_CHECKS: { label: string; sql: string }[] = [
     sql: `SELECT 1 FROM information_schema.tables
           WHERE table_schema = 'public' AND table_name = 'ingest_messages'`,
   },
+  {
+    label: "games.site_patterns",
+    sql: `SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'games' AND column_name = 'site_patterns'`,
+  },
+  {
+    label: "api_tokens",
+    sql: `SELECT 1 FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'api_tokens'`,
+  },
 ];
 
 export async function checkExpectedSchema(pool: Pool): Promise<{

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Daily League</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Daily League</h1>
+      <p id="status" class="muted">Checking connection…</p>
+
+      <label>
+        API base
+        <input id="apiBase" type="url" placeholder="https://daily-league.onrender.com" />
+      </label>
+
+      <label>
+        Personal token
+        <input id="token" type="password" autocomplete="off" placeholder="dl_…" />
+      </label>
+
+      <label class="row">
+        <input id="autoSubmit" type="checkbox" checked />
+        Auto-submit on copy
+      </label>
+
+      <div class="actions">
+        <button id="save" type="button">Save</button>
+        <button id="connect" type="button" class="secondary">Open connect page</button>
+        <button id="clear" type="button" class="ghost">Disconnect</button>
+      </div>
+
+      <section>
+        <h2>Today</h2>
+        <ul id="today"></ul>
+      </section>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

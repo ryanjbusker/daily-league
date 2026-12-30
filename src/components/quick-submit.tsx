@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   confirmQuickSubmitAction,
   previewQuickSubmitAction,
@@ -11,11 +11,15 @@ import type { IngestParsedItem } from "@/lib/ingest/types";
 export function QuickSubmit({
   leagueId,
   visionEnabled,
+  initialText = "",
+  autoConfirm = false,
 }: {
   leagueId: string;
   visionEnabled: boolean;
+  initialText?: string;
+  autoConfirm?: boolean;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<IngestParsedItem[]>([]);
@@ -24,9 +28,116 @@ export function QuickSubmit({
   );
   const [ingestMessageId, setIngestMessageId] = useState<string | null>(null);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
+  const [clipboardHint, setClipboardHint] = useState<string | null>(null);
+
+  function runPreview(nextText: string, thenConfirm = false) {
+    startTransition(async () => {
+      setError(null);
+      setDoneMessage(null);
+      const result = await previewQuickSubmitAction({
+        leagueId,
+        text: nextText,
+      });
+      if (result.error && !(result.items && result.items.length > 0)) {
+        setError(result.error);
+        return;
+      }
+      setItems(result.items ?? []);
+      setFailures(result.failures ?? []);
+      setIngestMessageId(result.ingestMessageId ?? null);
+      if (
+        thenConfirm &&
+        result.ingestMessageId &&
+        (result.items ?? []).some((item) => item.status === "ready")
+      ) {
+        const confirmed = await confirmQuickSubmitAction({
+          leagueId,
+          ingestMessageId: result.ingestMessageId,
+          text: nextText,
+        });
+        if (confirmed.error) {
+          setError(confirmed.error);
+          return;
+        }
+        setItems(confirmed.items ?? []);
+        setFailures(confirmed.failures ?? []);
+        setDoneMessage(
+          `Submitted ${confirmed.createdCount ?? 0} score${
+            (confirmed.createdCount ?? 0) === 1 ? "" : "s"
+          }.`,
+        );
+        setText("");
+        setIngestMessageId(null);
+      }
+    });
+  }
+
+  useEffect(() => {
+    if (!initialText.trim()) return;
+    runPreview(initialText, autoConfirm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on mount with share-target payload
+  }, []);
+
+  useEffect(() => {
+    async function peekClipboard() {
+      if (!navigator.clipboard?.readText) return;
+      if (document.visibilityState !== "visible") return;
+      try {
+        const clip = (await navigator.clipboard.readText()).trim();
+        if (!clip) return;
+        if (
+          !/\b(Krillion|Noillirk|Fermi|maptap\.gg)\b/i.test(clip) &&
+          clip.length < 12
+        ) {
+          return;
+        }
+        if (clip === text.trim()) return;
+        setClipboardHint(clip);
+      } catch {
+        /* permission denied — Paste button still works after user gesture */
+      }
+    }
+    void peekClipboard();
+    window.addEventListener("focus", peekClipboard);
+    document.addEventListener("visibilitychange", peekClipboard);
+    return () => {
+      window.removeEventListener("focus", peekClipboard);
+      document.removeEventListener("visibilitychange", peekClipboard);
+    };
+  }, [text]);
 
   return (
     <div className="flex flex-col gap-4">
+      {clipboardHint ? (
+        <div className="rounded-xl border border-border/80 bg-muted/40 p-3 text-sm">
+          <p className="font-medium">Clipboard looks like a share</p>
+          <p className="mt-1 line-clamp-3 font-mono text-xs text-muted-foreground">
+            {clipboardHint}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setText(clipboardHint);
+                setClipboardHint(null);
+                runPreview(clipboardHint);
+              }}
+            >
+              Preview from clipboard
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setClipboardHint(null)}
+            >
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       <label className="flex flex-col gap-2 text-sm">
         <span className="font-medium">Paste share text</span>
         <textarea
@@ -124,24 +235,31 @@ export function QuickSubmit({
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
-          disabled={pending || !text.trim()}
+          variant="outline"
+          disabled={pending}
           onClick={() => {
             startTransition(async () => {
-              setError(null);
-              setDoneMessage(null);
-              const result = await previewQuickSubmitAction({
-                leagueId,
-                text,
-              });
-              if (result.error) {
-                setError(result.error);
-                return;
+              try {
+                const clip = (await navigator.clipboard.readText()).trim();
+                if (!clip) {
+                  setError("Clipboard is empty");
+                  return;
+                }
+                setText(clip);
+                setClipboardHint(null);
+                runPreview(clip);
+              } catch {
+                setError("Clipboard access denied — paste manually instead");
               }
-              setItems(result.items ?? []);
-              setFailures(result.failures ?? []);
-              setIngestMessageId(result.ingestMessageId ?? null);
             });
           }}
+        >
+          Paste from clipboard
+        </Button>
+        <Button
+          type="button"
+          disabled={pending || !text.trim()}
+          onClick={() => runPreview(text)}
         >
           {pending ? "Parsing…" : "Preview"}
         </Button>

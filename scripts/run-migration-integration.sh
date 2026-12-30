@@ -64,4 +64,7 @@ npx vitest run src/lib/games/rescore.integration.test.ts
 echo "Running ingest integration tests against migrated DB..."
 npx vitest run src/lib/ingest/ingest.integration.test.ts
 
+echo "Running api token / extension ingest integration tests..."
+npx vitest run src/lib/api-tokens/tokens.integration.test.ts
+
 echo "All migration integration checks passed."

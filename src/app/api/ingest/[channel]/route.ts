@@ -4,6 +4,9 @@ import { verifyIngestWebhook } from "@/lib/ingest/webhook-auth";
 
 const CHANNELS = new Set<IngestChannel>([
   "web",
+  "extension",
+  "shortcut",
+  "share_target",
   "imessage",
   "teams",
   "discord",

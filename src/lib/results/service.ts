@@ -198,6 +198,82 @@ export async function listMySubmissions(
   return result.rows;
 }
 
+export async function listMySubmissionsForDate(
+  userId: string,
+  leagueId: string,
+  gameDate: string,
+): Promise<SubmissionRow[]> {
+  await requireMembership(userId, leagueId);
+  assertGameDate(gameDate);
+  const result = await getPool().query<SubmissionRow>(
+    `SELECT
+       game_results.id,
+       games.name AS "gameName",
+       games.slug AS "gameSlug",
+       game_results.game_date::text AS "gameDate",
+       game_results.raw_score::text AS "rawScore",
+       game_results.normalized_score::text AS "normalizedScore",
+       game_results.formula_version AS "formulaVersion",
+       game_results.status
+     FROM game_results
+     JOIN games ON games.id = game_results.game_id
+     WHERE game_results.league_id = $1
+       AND game_results.user_id = $2
+       AND game_results.game_date = $3
+       AND game_results.status = 'active'
+     ORDER BY games.name`,
+    [leagueId, userId, gameDate],
+  );
+  return result.rows;
+}
+
+/** Soft-delete (void) a result the user just submitted — used by extension Undo. */
+export async function undoOwnResult(input: {
+  userId: string;
+  resultId: string;
+  /** Max age in milliseconds (default 2 minutes). */
+  maxAgeMs?: number;
+}): Promise<{ voided: true; gameName: string; gameDate: string }> {
+  const maxAgeMs = input.maxAgeMs ?? 2 * 60 * 1000;
+  const result = await getPool().query<{
+    id: string;
+    user_id: string;
+    submitted_at: Date;
+    gameName: string;
+    gameDate: string;
+  }>(
+    `SELECT
+       game_results.id,
+       game_results.user_id,
+       game_results.submitted_at,
+       games.name AS "gameName",
+       game_results.game_date::text AS "gameDate"
+     FROM game_results
+     JOIN games ON games.id = game_results.game_id
+     WHERE game_results.id = $1
+       AND game_results.status = 'active'`,
+    [input.resultId],
+  );
+  const row = result.rows[0];
+  if (!row || row.user_id !== input.userId) {
+    throw new LeagueError("Submission not found");
+  }
+  const age = Date.now() - new Date(row.submitted_at).getTime();
+  if (age > maxAgeMs) {
+    throw new LeagueError("Undo window expired (2 minutes)");
+  }
+  const updated = await getPool().query(
+    `UPDATE game_results
+     SET status = 'void', updated_at = now()
+     WHERE id = $1 AND status = 'active'`,
+    [input.resultId],
+  );
+  if (updated.rowCount === 0) {
+    throw new LeagueError("Submission not found");
+  }
+  return { voided: true, gameName: row.gameName, gameDate: row.gameDate };
+}
+
 export async function requestCorrection(input: {
   userId: string;
   leagueId: string;

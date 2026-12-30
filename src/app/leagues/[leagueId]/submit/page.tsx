@@ -13,11 +13,16 @@ export default async function SubmitPage({
   searchParams,
 }: {
   params: Promise<{ leagueId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    paste?: string;
+    from?: string;
+    auto?: string;
+  }>;
 }) {
   const user = await requireUser();
   const { leagueId } = await params;
-  const { error } = await searchParams;
+  const { error, paste, from, auto } = await searchParams;
   const games = (await listLeagueGames(user.id, leagueId))
     .filter((game) => game.active)
     .map((game) => ({
@@ -28,6 +33,7 @@ export default async function SubmitPage({
     }));
   const today = leagueGameDate();
   const visionEnabled = isVisionConfigured();
+  const fromShareTarget = from === "share_target";
 
   return (
     <div className="flex flex-col gap-4">
@@ -38,6 +44,9 @@ export default async function SubmitPage({
             Paste one or more share texts from Krillion, Noillirk, Fermi, MapTap,
             or a custom game with a parser. Preview normalized scores, then
             confirm all. Mobile-first — this is the main way to enter scores.
+            {fromShareTarget
+              ? " Shared from another app — preview is ready below."
+              : ""}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -46,7 +55,12 @@ export default async function SubmitPage({
               No games are enabled in this league yet.
             </p>
           ) : (
-            <QuickSubmit leagueId={leagueId} visionEnabled={visionEnabled} />
+            <QuickSubmit
+              leagueId={leagueId}
+              visionEnabled={visionEnabled}
+              initialText={paste ?? ""}
+              autoConfirm={auto === "1"}
+            />
           )}
         </CardContent>
       </Card>

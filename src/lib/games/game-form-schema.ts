@@ -53,6 +53,8 @@ const baseFields = {
     .trim()
     .regex(/^\d{4}-\d{2}-\d{2}$|^$/, "Epoch must be YYYY-MM-DD")
     .optional(),
+  /** Comma or newline separated Chrome match patterns, e.g. https://example.com/* */
+  sitePatterns: z.string().trim().max(1000).optional(),
 };
 
 export const gameFormSchema = z
@@ -154,6 +156,16 @@ export function gameFormToParserConfig(values: GameFormValues): Record<string, u
     puzzleGroup: "puzzle",
     dateGroup: "date",
   };
+}
+
+export function gameFormToSitePatterns(values: GameFormValues): string[] {
+  const raw = values.sitePatterns?.trim() ?? "";
+  if (!raw) return [];
+  return raw
+    .split(/[\n,]+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .slice(0, 20);
 }
 
 export function gameFormToScoringConfig(

@@ -366,6 +366,19 @@ export function GameForm({
                 </label>
               </>
             ) : null}
+            <label className={labelClass}>
+              Extension site patterns (optional)
+              <textarea
+                className="min-h-20 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                value={values.sitePatterns ?? ""}
+                placeholder={"https://example.com/*\nhttps://www.example.com/*"}
+                onChange={(event) => setField("sitePatterns", event.target.value)}
+              />
+              <span className="text-xs text-muted-foreground">
+                Chrome match patterns so the extension can capture this game
+                without a rebuild. One per line.
+              </span>
+            </label>
           </fieldset>
         ) : null}
 
