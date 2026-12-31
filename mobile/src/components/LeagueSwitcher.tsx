@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   Modal,
@@ -12,6 +13,7 @@ import { colors, radii } from "../theme/colors";
 
 /** Top-of-screen league control for Leaderboard / My Scores. */
 export function LeagueSwitcher() {
+  const router = useRouter();
   const { me, league, setLeagueId } = useLeague();
   const leagues = me?.leagues ?? [];
   const [open, setOpen] = useState(false);
@@ -22,21 +24,43 @@ export function LeagueSwitcher() {
     return <Text style={styles.muted}>No leagues yet</Text>;
   }
 
+  function openLeague() {
+    if (!league) return;
+    router.push(`/league/${league.id}`);
+  }
+
   if (leagues.length === 1) {
-    return <Text style={styles.name}>{label}</Text>;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`League ${label}. Tap for members.`}
+        onPress={openLeague}
+      >
+        <Text style={styles.name}>{label}</Text>
+      </Pressable>
+    );
   }
 
   return (
     <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`League ${label}. Tap to switch.`}
-        style={styles.pill}
-        onPress={() => setOpen(true)}
-      >
-        <Text style={styles.pillText}>{label}</Text>
-        <Text style={styles.chevron}>▾</Text>
-      </Pressable>
+      <View style={styles.pillRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`League ${label}. Tap for members.`}
+          style={styles.pill}
+          onPress={openLeague}
+        >
+          <Text style={styles.pillText}>{label}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Switch league"
+          style={styles.switchBtn}
+          onPress={() => setOpen(true)}
+        >
+          <Text style={styles.chevron}>▾</Text>
+        </Pressable>
+      </View>
 
       <Modal
         visible={open}
@@ -63,6 +87,17 @@ export function LeagueSwitcher() {
                 </Pressable>
               );
             })}
+            {league ? (
+              <Pressable
+                style={styles.detailsBtn}
+                onPress={() => {
+                  setOpen(false);
+                  router.push(`/league/${league.id}`);
+                }}
+              >
+                <Text style={styles.detailsText}>League details</Text>
+              </Pressable>
+            ) : null}
           </View>
         </Pressable>
       </Modal>
@@ -81,6 +116,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.mutedForeground,
   },
+  pillRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
   pill: {
     alignSelf: "flex-start",
     flexDirection: "row",
@@ -97,6 +137,14 @@ const styles = StyleSheet.create({
     fontFamily: "DMSans_700Bold",
     fontSize: 16,
     color: colors.foreground,
+  },
+  switchBtn: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    borderRadius: radii.lg,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   chevron: {
     fontFamily: "DMSans_400Regular",
@@ -136,6 +184,16 @@ const styles = StyleSheet.create({
   rowText: {
     fontFamily: "DMSans_500Medium",
     fontSize: 16,
+    color: colors.foreground,
+  },
+  detailsBtn: {
+    marginTop: 8,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  detailsText: {
+    fontFamily: "DMSans_500Medium",
+    fontSize: 15,
     color: colors.foreground,
   },
 });

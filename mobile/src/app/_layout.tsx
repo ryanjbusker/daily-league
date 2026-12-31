@@ -50,6 +50,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="connect" options={{ title: "Connect" }} />
+        <Stack.Screen name="league/[leagueId]" options={{ title: "League" }} />
       </Stack>
     </LeagueProvider>
   );

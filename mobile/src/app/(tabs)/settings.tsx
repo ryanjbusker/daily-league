@@ -47,10 +47,10 @@ export default function SettingsScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.label}>League</Text>
+        <Text style={styles.label}>Leagues</Text>
         <Text style={styles.muted}>
-          Switch from the top of Leaderboard or My Scores — preference is
-          remembered across launches.
+          Open a league for members and leave. Preference is remembered across
+          launches.
         </Text>
         {(me?.leagues ?? []).length === 0 ? (
           <Text style={styles.muted}>No leagues on this account.</Text>
@@ -59,7 +59,10 @@ export default function SettingsScreen() {
             <Pressable
               key={item.id}
               style={[styles.leagueRow, league?.id === item.id && styles.on]}
-              onPress={() => setLeagueId(item.id)}
+              onPress={() => {
+                setLeagueId(item.id);
+                router.push(`/league/${item.id}`);
+              }}
             >
               <Text style={styles.body}>{item.name}</Text>
               <Text style={styles.muted}>{item.role ?? ""}</Text>

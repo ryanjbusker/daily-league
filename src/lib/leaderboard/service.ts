@@ -1,7 +1,12 @@
 import "server-only";
 
 import { getPool } from "@/lib/db/client";
-import { LeagueError, requireMembership } from "@/lib/leagues/service";
+import {
+  LeagueError,
+  listMembers,
+  requireMembership,
+  type MemberWithParticipation,
+} from "@/lib/leagues/service";
 import { weightedAverage } from "@/lib/leaderboard/average";
 import {
   daysInclusive,
@@ -177,4 +182,29 @@ export async function leagueLeaderboard(
   });
 
   return { rows, games: gameWeights, range, startDate, endDate };
+}
+
+/**
+ * Active members with participation % / eligibility using the same all-time
+ * window and minimum as the overall leaderboard.
+ */
+export async function leagueMembersWithParticipation(
+  userId: string,
+  leagueId: string,
+): Promise<MemberWithParticipation[]> {
+  const [members, board] = await Promise.all([
+    listMembers(userId, leagueId),
+    leagueLeaderboard(userId, leagueId, { range: "all" }),
+  ]);
+  const byUser = new Map(board.rows.map((row) => [row.userId, row]));
+  return members.map((member) => {
+    const stats = byUser.get(member.userId);
+    return {
+      ...member,
+      participation: stats?.participation ?? null,
+      eligible: stats?.eligible ?? false,
+      submitted: stats?.submitted ?? 0,
+      expected: stats?.expected ?? 0,
+    };
+  });
 }

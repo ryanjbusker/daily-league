@@ -33,6 +33,14 @@ export interface MemberRow {
   username: string;
   avatarUrl: string | null;
   role: LeagueRole;
+  joinedAt: string;
+}
+
+export interface MemberWithParticipation extends MemberRow {
+  participation: number | null;
+  eligible: boolean;
+  submitted: number;
+  expected: number;
 }
 
 export interface LeagueGameRow {
@@ -257,7 +265,8 @@ export async function listMembers(
        profiles.display_name AS "displayName",
        profiles.username,
        profiles.avatar_url AS "avatarUrl",
-       league_members.role
+       league_members.role,
+       league_members.joined_at::text AS "joinedAt"
      FROM league_members
      JOIN profiles ON profiles.user_id = league_members.user_id
      WHERE league_members.league_id = $1
@@ -417,15 +426,35 @@ export async function updateAvatarUrl(
   );
 }
 
-/** Leave a league. Owners must transfer ownership before leaving. */
+/**
+ * Leave a league. Membership becomes inactive; historical results stay.
+ * The last owner/manager cannot leave until someone else can manage.
+ */
 export async function leaveLeague(
   userId: string,
   leagueId: string,
 ): Promise<void> {
   const member = await requireMembership(userId, leagueId);
+  if (canManageLeague(member.role)) {
+    const managers = await getPool().query<{ count: string }>(
+      `SELECT count(*)::text AS count
+       FROM league_members
+       WHERE league_id = $1
+         AND status = 'active'
+         AND role IN ('owner', 'admin')`,
+      [leagueId],
+    );
+    if (Number(managers.rows[0]?.count ?? "0") <= 1) {
+      throw new LeagueError(
+        "Transfer ownership or make someone a manager first",
+      );
+    }
+  }
+  // Owner role can't be reassigned via setMemberRole — keep owners from leaving
+  // even when other admins exist until ownership transfer exists.
   if (member.role === "owner") {
     throw new LeagueError(
-      "Owners can’t leave — promote another admin first, or keep the league",
+      "Transfer ownership or make someone a manager first",
     );
   }
   await getPool().query(
