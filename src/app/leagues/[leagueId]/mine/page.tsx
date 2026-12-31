@@ -12,16 +12,21 @@ export default async function MyScoresPage({
   searchParams,
 }: {
   params: Promise<{ leagueId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; notice?: string }>;
 }) {
   const user = await requireUser();
   const { leagueId } = await params;
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
   const rows = await listMySubmissions(user.id, leagueId);
 
   return (
     <div className="flex flex-col gap-4">
       <FormError message={error} />
+      {notice ? (
+        <p className="rounded-xl border border-border/80 bg-muted/40 px-3 py-2 text-sm">
+          {notice}
+        </p>
+      ) : null}
       {rows.length === 0 ? (
         <Card>
           <CardHeader>

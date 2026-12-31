@@ -416,3 +416,49 @@ export async function updateAvatarUrl(
     [userId, trimmed || null],
   );
 }
+
+/** Leave a league. Owners must transfer ownership before leaving. */
+export async function leaveLeague(
+  userId: string,
+  leagueId: string,
+): Promise<void> {
+  const member = await requireMembership(userId, leagueId);
+  if (member.role === "owner") {
+    throw new LeagueError(
+      "Owners can’t leave — promote another admin first, or keep the league",
+    );
+  }
+  await getPool().query(
+    `UPDATE league_members
+     SET status = 'left', updated_at = now()
+     WHERE league_id = $1 AND user_id = $2`,
+    [leagueId, userId],
+  );
+}
+
+/** Leagues (among the user's) where this catalog game is currently enabled. */
+export async function listLeaguesWithGameEnabled(
+  userId: string,
+  gameId: string,
+): Promise<LeagueDetail[]> {
+  const result = await getPool().query<LeagueDetail>(
+    `SELECT
+       leagues.id,
+       leagues.name,
+       leagues.owner_user_id AS "ownerUserId",
+       leagues.invite_code AS "inviteCode",
+       league_members.role,
+       leagues.created_at::text AS "createdAt"
+     FROM league_members
+     JOIN leagues ON leagues.id = league_members.league_id
+     JOIN league_games
+       ON league_games.league_id = leagues.id
+      AND league_games.game_id = $2
+      AND league_games.active = true
+     WHERE league_members.user_id = $1
+       AND league_members.status = 'active'
+     ORDER BY leagues.name`,
+    [userId, gameId],
+  );
+  return result.rows;
+}

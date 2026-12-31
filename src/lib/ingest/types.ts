@@ -76,6 +76,14 @@ export interface IngestInput {
   text?: string | null;
   images?: string[];
   receivedAt?: Date | string;
+  /**
+   * Optional filter: only these leagues (must be active memberships).
+   * When omitted, the share is recorded in every league the player belongs to.
+   * A lone `leagueId` is treated the same as omitting — submit defaults to all
+   * leagues; use `leagueIds: [id]` to target one league intentionally.
+   */
+  leagueIds?: string[] | null;
+  /** @deprecated Prefer `leagueIds`. Kept for older clients; does not restrict targets. */
   leagueId?: string | null;
   externalId?: string | null;
   /** When true, parse and score but do not insert results */

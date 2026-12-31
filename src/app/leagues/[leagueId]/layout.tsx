@@ -1,6 +1,10 @@
 import { notFound } from "next/navigation";
 import { LeagueNav } from "@/components/league-nav";
 import { canManageLeague, getLeague, LeagueError } from "@/lib/leagues/service";
+import {
+  readSelectedLeagueCookie,
+  writeSelectedLeagueCookie,
+} from "@/lib/selected-league";
 import { requireUser } from "@/lib/session";
 
 export const instant = false;
@@ -21,6 +25,11 @@ export default async function LeagueLayout({
   } catch (error) {
     if (error instanceof LeagueError) notFound();
     throw error;
+  }
+
+  const preferred = await readSelectedLeagueCookie();
+  if (preferred !== league.id) {
+    await writeSelectedLeagueCookie(league.id);
   }
 
   return (

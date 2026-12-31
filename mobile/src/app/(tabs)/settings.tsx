@@ -48,6 +48,10 @@ export default function SettingsScreen() {
 
       <View style={styles.section}>
         <Text style={styles.label}>League</Text>
+        <Text style={styles.muted}>
+          Switch from the top of Leaderboard or My Scores — preference is
+          remembered across launches.
+        </Text>
         {(me?.leagues ?? []).length === 0 ? (
           <Text style={styles.muted}>No leagues on this account.</Text>
         ) : (
@@ -65,8 +69,8 @@ export default function SettingsScreen() {
       </View>
 
       <Text style={styles.muted}>
-        Share Extension uses the same token via the App Group. From any game,
-        tap Share → Daily League.
+        Share Extension submits to every league by default (App Group token).
+        From any game, tap Share → Daily League.
       </Text>
     </ScrollView>
   );

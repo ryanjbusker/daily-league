@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Link } from "expo-router";
 
+import { LeagueSwitcher } from "../../components/LeagueSwitcher";
 import { api } from "../../lib/client";
 import { useLeague } from "../../lib/league-context";
 import type { MineSubmission } from "../../lib/types";
@@ -81,8 +82,8 @@ export default function ScoresScreen() {
         />
       }
     >
+      <LeagueSwitcher />
       <Text style={styles.title}>My scores</Text>
-      <Text style={styles.muted}>{league?.name}</Text>
 
       {chartPoints.length > 1 ? (
         <View style={styles.chart}>

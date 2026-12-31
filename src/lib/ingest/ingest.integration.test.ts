@@ -174,7 +174,7 @@ Final score: 828`;
       text: "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟",
     });
     expect(result.status).toBe("needs_review");
-    expect(result.errorMessage).toMatch(/not a member/i);
+    expect(result.errorMessage).toMatch(/not in a league/i);
   });
 
   it("submits a share with no leagueId when the player belongs to one league", async () => {
@@ -231,11 +231,22 @@ Final score: 828`;
       [alphaId, zuluId].sort(),
     );
 
-    const explicit = await ingestMessage({
+    // Legacy leagueId alone no longer restricts — still lands in every league.
+    const legacy = await ingestMessage({
       channel: "web",
       userId: "owner-1",
       leagueId: zuluId,
       text: "Krillion #147 🦐 400  🦑🏮🐟🌟🫧🦑🐟",
+    });
+    expect(legacy.status).toBe("submitted");
+    expect(legacy.createdResultIds).toHaveLength(2);
+
+    // leagueIds filters to an intentional subset.
+    const explicit = await ingestMessage({
+      channel: "web",
+      userId: "owner-1",
+      leagueIds: [zuluId],
+      text: "Krillion #148 🦐 410  🦑🏮🐟🌟🫧🦑🐟",
     });
     expect(explicit.status).toBe("submitted");
     expect(explicit.createdResultIds).toHaveLength(1);
