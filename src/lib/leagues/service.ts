@@ -103,6 +103,20 @@ export async function createLeagueForOwner(
   }
 
   const pool = getPool();
+  const duplicate = await pool.query<{ id: string }>(
+    `SELECT leagues.id
+     FROM league_members
+     JOIN leagues ON leagues.id = league_members.league_id
+     WHERE league_members.user_id = $1
+       AND league_members.status = 'active'
+       AND lower(leagues.name) = lower($2)
+     LIMIT 1`,
+    [userId, trimmed],
+  );
+  if (duplicate.rows[0]) {
+    throw new LeagueError("You already belong to a league with that name");
+  }
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");

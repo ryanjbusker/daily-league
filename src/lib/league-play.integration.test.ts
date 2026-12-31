@@ -131,6 +131,14 @@ describe.skipIf(!hasDatabase)("league play workflows", () => {
     expect(members.map((member) => member.role).sort()).toEqual(["admin", "owner"]);
   });
 
+  it("rejects a second league with the same name for the same player", async () => {
+    await insertUser("owner-1", "owner@example.test", "Owner");
+    await createLeagueForOwner("owner-1", "Daily Gamers");
+    await expect(createLeagueForOwner("owner-1", "daily gamers")).rejects.toThrow(
+      /already belong to a league with that name/i,
+    );
+  });
+
   it("submits a normalized score, rejects a duplicate, and applies an approved correction", async () => {
     await insertUser("owner-1", "owner@example.test", "Owner");
     const leagueId = await createLeagueForOwner("owner-1", "Score League");
