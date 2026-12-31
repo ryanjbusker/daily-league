@@ -34,7 +34,7 @@ Add **Get Contents of URL** with:
 | Request Body | JSON |
 | JSON fields | `text` → the Share Text Magic Variable |
 
-Optional JSON field: `leagueId` if you belong to more than one league.
+A send with no `leagueId` is recorded in every league the account belongs to.
 
 ### Action C — Show result (optional)
 

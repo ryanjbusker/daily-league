@@ -201,41 +201,41 @@ Final score: 828`;
     expect(result.errorMessage).toMatch(/not in a league/i);
   });
 
-  it("picks a league when a share omits leagueId and the player belongs to several", async () => {
+  it("records one share in every league when the player belongs to several", async () => {
     await insertUser("owner-1", "owner@example.test", "Owner");
     const alphaId = await createLeagueForOwner("owner-1", "Alpha League");
     const zuluId = await createLeagueForOwner("owner-1", "Zulu League");
 
-    const first = await ingestMessage({
+    const shared = await ingestMessage({
       channel: "ios",
       userId: "owner-1",
       text: "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟",
     });
-    expect(first.status).toBe("submitted");
-    const firstLeague = await pool.query<{ league_id: string }>(
-      "SELECT league_id FROM game_results WHERE id = $1",
-      [first.createdResultIds[0]],
+    expect(shared.status).toBe("submitted");
+    expect(shared.createdResultIds).toHaveLength(2);
+
+    const stored = await pool.query<{ league_id: string }>(
+      `SELECT league_id FROM game_results
+       WHERE id = ANY($1::uuid[])
+       ORDER BY league_id`,
+      [shared.createdResultIds],
     );
-    expect(firstLeague.rows[0].league_id).toBe(alphaId);
+    expect(stored.rows.map((row) => row.league_id).sort()).toEqual(
+      [alphaId, zuluId].sort(),
+    );
 
     const explicit = await ingestMessage({
-      channel: "ios",
+      channel: "web",
       userId: "owner-1",
       leagueId: zuluId,
-      text: "Krillion #146 🦐 400  🦑🏮🐟🌟🫧🦑🐟",
+      text: "Krillion #147 🦐 400  🦑🏮🐟🌟🫧🦑🐟",
     });
     expect(explicit.status).toBe("submitted");
-
-    const followUp = await ingestMessage({
-      channel: "ios",
-      userId: "owner-1",
-      text: "Krillion #147 🦐 410  🦑🏮🐟🌟🫧🦑🐟",
-    });
-    expect(followUp.status).toBe("submitted");
-    const followLeague = await pool.query<{ league_id: string }>(
+    expect(explicit.createdResultIds).toHaveLength(1);
+    const explicitLeague = await pool.query<{ league_id: string }>(
       "SELECT league_id FROM game_results WHERE id = $1",
-      [followUp.createdResultIds[0]],
+      [explicit.createdResultIds[0]],
     );
-    expect(followLeague.rows[0].league_id).toBe(zuluId);
+    expect(explicitLeague.rows[0].league_id).toBe(zuluId);
   });
 });

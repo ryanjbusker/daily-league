@@ -58,7 +58,6 @@ async function handleCapture(text, { forceSubmit = false } = {}) {
   const autoSubmit = forceSubmit || settings.autoSubmit;
   try {
     const data = await submitShare(text, {
-      leagueId: settings.leagueId,
       autoSubmit,
     });
     const summary = summarizeIngestResponse(data);

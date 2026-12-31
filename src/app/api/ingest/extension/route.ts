@@ -37,7 +37,8 @@ export async function POST(request: Request): Promise<Response> {
       channel,
       userId: auth.userId,
       text,
-      leagueId: typeof body.leagueId === "string" ? body.leagueId : null,
+      // One capture is recorded in every league the player belongs to.
+      leagueId: null,
       images: Array.isArray(body.images) ? body.images.map(String) : undefined,
       previewOnly,
       externalId:

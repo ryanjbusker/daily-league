@@ -76,18 +76,14 @@ export default function ShareExtension(props: InitialProps) {
         }
         await saveSelectedLeagueId(leagueId);
       } catch {
-        // Server can still resolve the league from the token if this lookup fails.
-        leagueId = await readSelectedLeagueId();
+        // Server records the share in every league on this account if lookup fails.
       }
 
-      const result = await api.submitShare(
-        {
-          text: props.text,
-          url: props.url,
-          images: imageDataUrls,
-        },
-        { leagueId },
-      );
+      const result = await api.submitShare({
+        text: props.text,
+        url: props.url,
+        images: imageDataUrls,
+      });
       setOutcome(result);
     } finally {
       setBusy(false);

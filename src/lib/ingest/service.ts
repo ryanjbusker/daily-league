@@ -53,16 +53,16 @@ async function resolveUserId(input: IngestInput): Promise<string | null> {
 }
 
 type LeagueResolution =
-  | { ok: true; leagueId: string }
+  | { ok: true; leagueIds: string[] }
   | { ok: false; message: string };
 
 /**
- * Pick the league for an ingest.
- * Share clients often omit leagueId. One membership is unambiguous.
- * Several memberships use the league of the player's latest active result,
- * otherwise the first league by name — the same default the app uses.
+ * Leagues that should receive this ingest.
+ * An explicit leagueId stays on that league (web submit on a league page).
+ * Share clients omit leagueId, and one send is recorded in every league
+ * the player belongs to.
  */
-async function resolveLeagueId(
+async function resolveLeagueIds(
   userId: string | null,
   explicit: string | null | undefined,
 ): Promise<LeagueResolution> {
@@ -77,12 +77,13 @@ async function resolveLeagueId(
         throw error;
       }
     }
-    return { ok: true, leagueId: explicit };
+    return { ok: true, leagueIds: [explicit] };
   }
   if (!userId) {
     return {
       ok: false,
-      message: "Could not resolve league (pass leagueId, or sign in to a league account)",
+      message:
+        "Could not resolve league (pass leagueId, or sign in to a league account)",
     };
   }
   const leagues = await listLeagues(userId);
@@ -93,22 +94,7 @@ async function resolveLeagueId(
         "This account is not in a league yet. Join a league, then share again.",
     };
   }
-  if (leagues.length === 1) return { ok: true, leagueId: leagues[0].id };
-
-  const recent = await getPool().query<{ league_id: string }>(
-    `SELECT league_id
-     FROM game_results
-     WHERE user_id = $1
-       AND status = 'active'
-       AND league_id = ANY($2::uuid[])
-     ORDER BY submitted_at DESC
-     LIMIT 1`,
-    [userId, leagues.map((league) => league.id)],
-  );
-  return {
-    ok: true,
-    leagueId: recent.rows[0]?.league_id ?? leagues[0].id,
-  };
+  return { ok: true, leagueIds: leagues.map((league) => league.id) };
 }
 
 async function collectText(input: IngestInput): Promise<{
@@ -164,8 +150,9 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
         : new Date();
 
   const userId = await resolveUserId(input);
-  const leagueResolution = await resolveLeagueId(userId, input.leagueId);
-  const leagueId = leagueResolution.ok ? leagueResolution.leagueId : null;
+  const leagueResolution = await resolveLeagueIds(userId, input.leagueId);
+  const leagueIds = leagueResolution.ok ? leagueResolution.leagueIds : [];
+  const leagueId = leagueIds.length === 1 ? leagueIds[0] : null;
 
   const { text, imageRefs, visionError } = await collectText(input);
 
@@ -224,7 +211,7 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
   if (!userId) {
     return fail("needs_review", "Unknown sender — link a phone/email on Profile");
   }
-  if (!leagueId) {
+  if (leagueIds.length === 0) {
     return fail(
       "needs_review",
       leagueResolution.ok
@@ -233,49 +220,55 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
     );
   }
 
-  const games = await loadParseTargets(leagueId);
-  const { parsed, failures } = parseShareChunks(text, games, receivedAt);
+  const items: IngestParsedItem[] = [];
+  const failures: IngestResult["failures"] = [];
   if (visionError) {
     failures.push({ sourceText: "[images]", reason: visionError });
   }
 
-  const bySlug = new Map(games.map((game) => [game.slug, game]));
-  const items: IngestParsedItem[] = [];
+  for (const targetLeagueId of leagueIds) {
+    const games = await loadParseTargets(targetLeagueId);
+    const parsedShare = parseShareChunks(text, games, receivedAt);
+    failures.push(...parsedShare.failures);
 
-  for (const share of parsed) {
-    const game = bySlug.get(share.gameSlug);
-    if (!game || !game.active) {
-      failures.push({
-        sourceText: share.sourceText,
-        reason: `${share.gameSlug} is not enabled`,
-      });
-      continue;
-    }
-    try {
-      const preview = await previewNormalizedScore(
-        userId,
-        leagueId,
-        game.gameId,
-        share.rawScore,
-      );
-      items.push({
-        parsed: share,
-        gameId: game.gameId,
-        gameName: game.name,
-        normalizedScore: preview.normalizedScore,
-        formulaVersion: preview.formulaVersion,
-        status: "ready",
-      });
-    } catch (error) {
-      items.push({
-        parsed: share,
-        gameId: game.gameId,
-        gameName: game.name,
-        normalizedScore: null,
-        formulaVersion: null,
-        status: "error",
-        error: error instanceof Error ? error.message : "Preview failed",
-      });
+    const bySlug = new Map(games.map((game) => [game.slug, game]));
+    for (const share of parsedShare.parsed) {
+      const game = bySlug.get(share.gameSlug);
+      if (!game || !game.active) {
+        failures.push({
+          sourceText: share.sourceText,
+          reason: `${share.gameSlug} is not enabled`,
+        });
+        continue;
+      }
+      try {
+        const preview = await previewNormalizedScore(
+          userId,
+          targetLeagueId,
+          game.gameId,
+          share.rawScore,
+        );
+        items.push({
+          parsed: share,
+          gameId: game.gameId,
+          gameName: game.name,
+          leagueId: targetLeagueId,
+          normalizedScore: preview.normalizedScore,
+          formulaVersion: preview.formulaVersion,
+          status: "ready",
+        });
+      } catch (error) {
+        items.push({
+          parsed: share,
+          gameId: game.gameId,
+          gameName: game.name,
+          leagueId: targetLeagueId,
+          normalizedScore: null,
+          formulaVersion: null,
+          status: "error",
+          error: error instanceof Error ? error.message : "Preview failed",
+        });
+      }
     }
   }
 
@@ -301,11 +294,11 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
 
   const createdResultIds: string[] = [];
   for (const item of items) {
-    if (item.status !== "ready") continue;
+    if (item.status !== "ready" || !item.leagueId) continue;
     try {
       const created = await submitResult({
         userId,
-        leagueId,
+        leagueId: item.leagueId,
         gameId: item.gameId,
         gameDate: item.parsed.gameDate,
         rawScore: item.parsed.rawScore,
