@@ -18,19 +18,15 @@ export async function POST(request: Request): Promise<Response> {
 
   const contentType = request.headers.get("content-type") ?? "";
   let text = "";
-  let leagueId: string | null = null;
 
   if (contentType.includes("application/json")) {
     const body = (await request.json()) as Record<string, unknown>;
     text = typeof body.text === "string" ? body.text : "";
-    leagueId = typeof body.leagueId === "string" ? body.leagueId : null;
   } else if (contentType.includes("multipart/form-data") || contentType.includes("application/x-www-form-urlencoded")) {
     const form = await request.formData();
     // Node/DOM FormData typings conflict under @types/node; read via a narrow view.
     const fields = form as unknown as { get(name: string): unknown };
     text = String(fields.get("text") ?? fields.get("share_text") ?? "");
-    const league = fields.get("leagueId");
-    leagueId = typeof league === "string" ? league : null;
   } else {
     text = await request.text();
   }
@@ -44,7 +40,8 @@ export async function POST(request: Request): Promise<Response> {
       channel: "shortcut",
       userId: auth.userId,
       text,
-      leagueId,
+      // One shortcut send is recorded in every league the player belongs to.
+      leagueId: null,
     });
     return jsonWithCors(request, result);
   } catch (error) {

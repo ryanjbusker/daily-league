@@ -49,7 +49,8 @@ export async function submitWithPersonalToken(input: {
     userId: input.userId,
     text: text.trim() ? text : null,
     images: images.length ? images : undefined,
-    leagueId: input.body.leagueId ?? null,
+    // One personal send is recorded in every league the player belongs to.
+    leagueId: null,
     previewOnly: input.body.previewOnly === true,
     externalId: input.body.externalId ?? undefined,
   });

@@ -5,6 +5,7 @@ export const API_BASE_URL: string =
 export const APP_GROUP = "group.com.ryanjbusker.dailyleague";
 
 export const TOKEN_FILE_NAME = "personal-api-token.txt";
+export const LEAGUE_FILE_NAME = "selected-league-id.txt";
 export const SECURE_STORE_TOKEN_KEY = "daily_league_api_token";
 
 /** Runtime extras from app.config (safe to call from the app, not unit tests). */
