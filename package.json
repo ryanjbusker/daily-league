@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:migrations": "bash scripts/run-migration-integration.sh",
-    "db:migrate": "tsx scripts/migrate.ts && tsx scripts/inspect-gray-ingest.ts",
+    "db:migrate": "tsx scripts/migrate.ts",
     "extension:zip": "bash scripts/build-extension.sh",
     "prebuild": "bash scripts/build-extension.sh"
   },
