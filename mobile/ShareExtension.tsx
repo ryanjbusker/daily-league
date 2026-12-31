@@ -15,6 +15,11 @@ import {
 import { fileUriToDataUrl } from "./src/lib/api";
 import { getApiToken } from "./src/lib/auth-token";
 import { api } from "./src/lib/client";
+import {
+  readSelectedLeagueId,
+  saveSelectedLeagueId,
+} from "./src/lib/selected-league";
+import { chooseShareLeagueId } from "./src/lib/share-league";
 import type { ShareOutcome } from "./src/lib/types";
 import { colors, radii } from "./src/theme/colors";
 
@@ -54,11 +59,35 @@ export default function ShareExtension(props: InitialProps) {
         }
       }
 
-      const result = await api.submitShare({
-        text: props.text,
-        url: props.url,
-        images: imageDataUrls,
-      });
+      let leagueId: string | null = null;
+      try {
+        const savedLeagueId = await readSelectedLeagueId();
+        const profile = await api.getMe(savedLeagueId);
+        leagueId = chooseShareLeagueId(profile.leagues, savedLeagueId);
+        if (!leagueId) {
+          setOutcome({
+            kind: "needs_review",
+            title: "Needs review",
+            detail:
+              "This account is not in a league yet. Join a league, then share again.",
+            createdResultIds: [],
+          });
+          return;
+        }
+        await saveSelectedLeagueId(leagueId);
+      } catch {
+        // Server can still resolve the league from the token if this lookup fails.
+        leagueId = await readSelectedLeagueId();
+      }
+
+      const result = await api.submitShare(
+        {
+          text: props.text,
+          url: props.url,
+          images: imageDataUrls,
+        },
+        { leagueId },
+      );
       setOutcome(result);
     } finally {
       setBusy(false);

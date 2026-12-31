@@ -52,18 +52,63 @@ async function resolveUserId(input: IngestInput): Promise<string | null> {
   return findUserIdByIdentity(input.sender.kind, input.sender.value);
 }
 
+type LeagueResolution =
+  | { ok: true; leagueId: string }
+  | { ok: false; message: string };
+
+/**
+ * Pick the league for an ingest.
+ * Share clients often omit leagueId. One membership is unambiguous.
+ * Several memberships use the league of the player's latest active result,
+ * otherwise the first league by name — the same default the app uses.
+ */
 async function resolveLeagueId(
   userId: string | null,
   explicit: string | null | undefined,
-): Promise<string | null> {
+): Promise<LeagueResolution> {
   if (explicit) {
-    if (userId) await requireMembership(userId, explicit);
-    return explicit;
+    if (userId) {
+      try {
+        await requireMembership(userId, explicit);
+      } catch (error) {
+        if (error instanceof LeagueError) {
+          return { ok: false, message: error.message };
+        }
+        throw error;
+      }
+    }
+    return { ok: true, leagueId: explicit };
   }
-  if (!userId) return null;
+  if (!userId) {
+    return {
+      ok: false,
+      message: "Could not resolve league (pass leagueId, or sign in to a league account)",
+    };
+  }
   const leagues = await listLeagues(userId);
-  if (leagues.length === 1) return leagues[0].id;
-  return null;
+  if (leagues.length === 0) {
+    return {
+      ok: false,
+      message:
+        "This account is not in a league yet. Join a league, then share again.",
+    };
+  }
+  if (leagues.length === 1) return { ok: true, leagueId: leagues[0].id };
+
+  const recent = await getPool().query<{ league_id: string }>(
+    `SELECT league_id
+     FROM game_results
+     WHERE user_id = $1
+       AND status = 'active'
+       AND league_id = ANY($2::uuid[])
+     ORDER BY submitted_at DESC
+     LIMIT 1`,
+    [userId, leagues.map((league) => league.id)],
+  );
+  return {
+    ok: true,
+    leagueId: recent.rows[0]?.league_id ?? leagues[0].id,
+  };
 }
 
 async function collectText(input: IngestInput): Promise<{
@@ -119,12 +164,8 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
         : new Date();
 
   const userId = await resolveUserId(input);
-  let leagueId: string | null = null;
-  try {
-    leagueId = await resolveLeagueId(userId, input.leagueId);
-  } catch (error) {
-    if (!(error instanceof LeagueError)) throw error;
-  }
+  const leagueResolution = await resolveLeagueId(userId, input.leagueId);
+  const leagueId = leagueResolution.ok ? leagueResolution.leagueId : null;
 
   const { text, imageRefs, visionError } = await collectText(input);
 
@@ -186,7 +227,9 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
   if (!leagueId) {
     return fail(
       "needs_review",
-      "Could not resolve league (pass leagueId, or belong to exactly one league)",
+      leagueResolution.ok
+        ? "Could not resolve league"
+        : leagueResolution.message,
     );
   }
 

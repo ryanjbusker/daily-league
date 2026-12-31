@@ -167,5 +167,75 @@ Final score: 828`;
       text: "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟",
     });
     expect(result.status).toBe("needs_review");
+    expect(result.errorMessage).toMatch(/not a member/i);
+  });
+
+  it("submits a share with no leagueId when the player belongs to one league", async () => {
+    await insertUser("owner-1", "owner@example.test", "Owner");
+    const leagueId = await createLeagueForOwner("owner-1", "Only League");
+
+    const result = await ingestMessage({
+      channel: "ios",
+      userId: "owner-1",
+      text: "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟",
+    });
+    expect(result.status).toBe("submitted");
+    expect(result.createdResultIds).toHaveLength(1);
+
+    const stored = await pool.query<{ league_id: string }>(
+      "SELECT league_id FROM game_results WHERE id = $1",
+      [result.createdResultIds[0]],
+    );
+    expect(stored.rows[0].league_id).toBe(leagueId);
+  });
+
+  it("asks the player to join a league when the account has none", async () => {
+    await insertUser("loner-1", "loner@example.test", "Loner");
+
+    const result = await ingestMessage({
+      channel: "ios",
+      userId: "loner-1",
+      text: "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟",
+    });
+    expect(result.status).toBe("needs_review");
+    expect(result.errorMessage).toMatch(/not in a league/i);
+  });
+
+  it("picks a league when a share omits leagueId and the player belongs to several", async () => {
+    await insertUser("owner-1", "owner@example.test", "Owner");
+    const alphaId = await createLeagueForOwner("owner-1", "Alpha League");
+    const zuluId = await createLeagueForOwner("owner-1", "Zulu League");
+
+    const first = await ingestMessage({
+      channel: "ios",
+      userId: "owner-1",
+      text: "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟",
+    });
+    expect(first.status).toBe("submitted");
+    const firstLeague = await pool.query<{ league_id: string }>(
+      "SELECT league_id FROM game_results WHERE id = $1",
+      [first.createdResultIds[0]],
+    );
+    expect(firstLeague.rows[0].league_id).toBe(alphaId);
+
+    const explicit = await ingestMessage({
+      channel: "ios",
+      userId: "owner-1",
+      leagueId: zuluId,
+      text: "Krillion #146 🦐 400  🦑🏮🐟🌟🫧🦑🐟",
+    });
+    expect(explicit.status).toBe("submitted");
+
+    const followUp = await ingestMessage({
+      channel: "ios",
+      userId: "owner-1",
+      text: "Krillion #147 🦐 410  🦑🏮🐟🌟🫧🦑🐟",
+    });
+    expect(followUp.status).toBe("submitted");
+    const followLeague = await pool.query<{ league_id: string }>(
+      "SELECT league_id FROM game_results WHERE id = $1",
+      [followUp.createdResultIds[0]],
+    );
+    expect(followLeague.rows[0].league_id).toBe(zuluId);
   });
 });
