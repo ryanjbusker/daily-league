@@ -60,10 +60,7 @@ export default function SubmitScreen() {
     if (!text.trim() || busy) return;
     setBusy(true);
     try {
-      const result = await api.submitShare(
-        { text },
-        { leagueId: league?.id },
-      );
+      const result = await api.submitShare({ text });
       setOutcome(result);
       setPreview(null);
       if (result.kind === "submitted") {

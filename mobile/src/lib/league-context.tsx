@@ -10,6 +10,11 @@ import {
 
 import { hasApiToken } from "./auth-token";
 import { api } from "./client";
+import {
+  readSelectedLeagueId,
+  saveSelectedLeagueId,
+} from "./selected-league";
+import { chooseShareLeagueId } from "./share-league";
 import type { LeagueSummary, MeResponse } from "./types";
 
 type LeagueContextValue = {
@@ -41,10 +46,15 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
         setMe(null);
         return;
       }
-      const profile = await api.getMe(leagueId);
+      const savedLeagueId = leagueId ?? (await readSelectedLeagueId());
+      const profile = await api.getMe(savedLeagueId);
       setMe(profile);
-      if (!leagueId && profile.leagues[0]) {
-        setLeagueId(profile.leagues[0].id);
+      const nextLeagueId = chooseShareLeagueId(profile.leagues, savedLeagueId);
+      if (nextLeagueId && nextLeagueId !== leagueId) {
+        setLeagueId(nextLeagueId);
+      }
+      if (nextLeagueId) {
+        await saveSelectedLeagueId(nextLeagueId);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load");
@@ -68,7 +78,10 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
       league,
       error,
       refresh,
-      setLeagueId,
+      setLeagueId: (id: string) => {
+        setLeagueId(id);
+        void saveSelectedLeagueId(id);
+      },
     }),
     [connected, loading, me, league, error, refresh],
   );

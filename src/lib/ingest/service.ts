@@ -52,18 +52,49 @@ async function resolveUserId(input: IngestInput): Promise<string | null> {
   return findUserIdByIdentity(input.sender.kind, input.sender.value);
 }
 
-async function resolveLeagueId(
+type LeagueResolution =
+  | { ok: true; leagueIds: string[] }
+  | { ok: false; message: string };
+
+/**
+ * Leagues that should receive this ingest.
+ * An explicit leagueId stays on that league (web submit on a league page).
+ * Share clients omit leagueId, and one send is recorded in every league
+ * the player belongs to.
+ */
+async function resolveLeagueIds(
   userId: string | null,
   explicit: string | null | undefined,
-): Promise<string | null> {
+): Promise<LeagueResolution> {
   if (explicit) {
-    if (userId) await requireMembership(userId, explicit);
-    return explicit;
+    if (userId) {
+      try {
+        await requireMembership(userId, explicit);
+      } catch (error) {
+        if (error instanceof LeagueError) {
+          return { ok: false, message: error.message };
+        }
+        throw error;
+      }
+    }
+    return { ok: true, leagueIds: [explicit] };
   }
-  if (!userId) return null;
+  if (!userId) {
+    return {
+      ok: false,
+      message:
+        "Could not resolve league (pass leagueId, or sign in to a league account)",
+    };
+  }
   const leagues = await listLeagues(userId);
-  if (leagues.length === 1) return leagues[0].id;
-  return null;
+  if (leagues.length === 0) {
+    return {
+      ok: false,
+      message:
+        "This account is not in a league yet. Join a league, then share again.",
+    };
+  }
+  return { ok: true, leagueIds: leagues.map((league) => league.id) };
 }
 
 async function collectText(input: IngestInput): Promise<{
@@ -119,12 +150,9 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
         : new Date();
 
   const userId = await resolveUserId(input);
-  let leagueId: string | null = null;
-  try {
-    leagueId = await resolveLeagueId(userId, input.leagueId);
-  } catch (error) {
-    if (!(error instanceof LeagueError)) throw error;
-  }
+  const leagueResolution = await resolveLeagueIds(userId, input.leagueId);
+  const leagueIds = leagueResolution.ok ? leagueResolution.leagueIds : [];
+  const leagueId = leagueIds.length === 1 ? leagueIds[0] : null;
 
   const { text, imageRefs, visionError } = await collectText(input);
 
@@ -183,56 +211,64 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
   if (!userId) {
     return fail("needs_review", "Unknown sender — link a phone/email on Profile");
   }
-  if (!leagueId) {
+  if (leagueIds.length === 0) {
     return fail(
       "needs_review",
-      "Could not resolve league (pass leagueId, or belong to exactly one league)",
+      leagueResolution.ok
+        ? "Could not resolve league"
+        : leagueResolution.message,
     );
   }
 
-  const games = await loadParseTargets(leagueId);
-  const { parsed, failures } = parseShareChunks(text, games, receivedAt);
+  const items: IngestParsedItem[] = [];
+  const failures: IngestResult["failures"] = [];
   if (visionError) {
     failures.push({ sourceText: "[images]", reason: visionError });
   }
 
-  const bySlug = new Map(games.map((game) => [game.slug, game]));
-  const items: IngestParsedItem[] = [];
+  for (const targetLeagueId of leagueIds) {
+    const games = await loadParseTargets(targetLeagueId);
+    const parsedShare = parseShareChunks(text, games, receivedAt);
+    failures.push(...parsedShare.failures);
 
-  for (const share of parsed) {
-    const game = bySlug.get(share.gameSlug);
-    if (!game || !game.active) {
-      failures.push({
-        sourceText: share.sourceText,
-        reason: `${share.gameSlug} is not enabled`,
-      });
-      continue;
-    }
-    try {
-      const preview = await previewNormalizedScore(
-        userId,
-        leagueId,
-        game.gameId,
-        share.rawScore,
-      );
-      items.push({
-        parsed: share,
-        gameId: game.gameId,
-        gameName: game.name,
-        normalizedScore: preview.normalizedScore,
-        formulaVersion: preview.formulaVersion,
-        status: "ready",
-      });
-    } catch (error) {
-      items.push({
-        parsed: share,
-        gameId: game.gameId,
-        gameName: game.name,
-        normalizedScore: null,
-        formulaVersion: null,
-        status: "error",
-        error: error instanceof Error ? error.message : "Preview failed",
-      });
+    const bySlug = new Map(games.map((game) => [game.slug, game]));
+    for (const share of parsedShare.parsed) {
+      const game = bySlug.get(share.gameSlug);
+      if (!game || !game.active) {
+        failures.push({
+          sourceText: share.sourceText,
+          reason: `${share.gameSlug} is not enabled`,
+        });
+        continue;
+      }
+      try {
+        const preview = await previewNormalizedScore(
+          userId,
+          targetLeagueId,
+          game.gameId,
+          share.rawScore,
+        );
+        items.push({
+          parsed: share,
+          gameId: game.gameId,
+          gameName: game.name,
+          leagueId: targetLeagueId,
+          normalizedScore: preview.normalizedScore,
+          formulaVersion: preview.formulaVersion,
+          status: "ready",
+        });
+      } catch (error) {
+        items.push({
+          parsed: share,
+          gameId: game.gameId,
+          gameName: game.name,
+          leagueId: targetLeagueId,
+          normalizedScore: null,
+          formulaVersion: null,
+          status: "error",
+          error: error instanceof Error ? error.message : "Preview failed",
+        });
+      }
     }
   }
 
@@ -258,11 +294,11 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
 
   const createdResultIds: string[] = [];
   for (const item of items) {
-    if (item.status !== "ready") continue;
+    if (item.status !== "ready" || !item.leagueId) continue;
     try {
       const created = await submitResult({
         userId,
-        leagueId,
+        leagueId: item.leagueId,
         gameId: item.gameId,
         gameDate: item.parsed.gameDate,
         rawScore: item.parsed.rawScore,

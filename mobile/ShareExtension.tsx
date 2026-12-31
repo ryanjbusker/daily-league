@@ -22,6 +22,11 @@ import {
   readShareExtensionToken,
   shareExtensionApiBaseUrl,
 } from "./src/lib/share-extension/read-token";
+import {
+  readSelectedLeagueId,
+  saveSelectedLeagueId,
+} from "./src/lib/selected-league";
+import { chooseShareLeagueId } from "./src/lib/share-league";
 import type { ShareOutcome } from "./src/lib/types";
 import { colors, radii } from "./src/theme/colors";
 
@@ -117,6 +122,27 @@ function ShareExtensionInner(props: InitialProps) {
         baseUrl: shareExtensionApiBaseUrl(),
         getToken: async () => token,
       });
+
+      // Remember the app's selected league when possible. Personal-token ingest
+      // still records the share in every league on the account (PR #6).
+      try {
+        const savedLeagueId = await readSelectedLeagueId();
+        const profile = await client.getMe(savedLeagueId);
+        const leagueId = chooseShareLeagueId(profile.leagues, savedLeagueId);
+        if (!leagueId) {
+          setOutcome({
+            kind: "needs_review",
+            title: "Needs review",
+            detail:
+              "This account is not in a league yet. Join a league, then share again.",
+            createdResultIds: [],
+          });
+          return;
+        }
+        await saveSelectedLeagueId(leagueId);
+      } catch {
+        // Server records the share in every league on this account if lookup fails.
+      }
 
       const result = await client.submitShare({
         text: parsed.text,

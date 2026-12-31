@@ -8,6 +8,7 @@ import {
   TOKEN_FILE_NAME,
   getRuntimeConfig,
 } from "./config";
+import { clearSelectedLeagueId } from "./selected-league";
 
 function appGroupTokenFile(): File | null {
   if (Platform.OS !== "ios") return null;
@@ -76,6 +77,7 @@ export async function saveApiToken(token: string): Promise<void> {
 export async function clearApiToken(): Promise<void> {
   await SecureStore.deleteItemAsync(SECURE_STORE_TOKEN_KEY);
   await clearAppGroupToken();
+  await clearSelectedLeagueId();
 }
 
 /**
