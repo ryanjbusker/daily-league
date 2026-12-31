@@ -52,6 +52,57 @@ async function main(): Promise<void> {
       );
     }
 
+    const members = await pool.query<{
+      league_id: string;
+      league: string;
+      display_name: string;
+      role: string;
+      status: string;
+      is_owner_account: boolean;
+    }>(
+      `SELECT
+         league_members.league_id,
+         leagues.name AS league,
+         profiles.display_name,
+         league_members.role,
+         league_members.status,
+         league_members.user_id = $1 AS is_owner_account
+       FROM league_members
+       JOIN leagues ON leagues.id = league_members.league_id
+       JOIN profiles ON profiles.user_id = league_members.user_id
+       ORDER BY leagues.created_at, profiles.display_name`,
+      [userId],
+    );
+    console.log(`League members: ${members.rows.length}`);
+    for (const row of members.rows) {
+      console.log(
+        `member ${row.league} ${row.league_id} | ${row.display_name} | ${row.role} | ${row.status} | ownerAccount=${row.is_owner_account}`,
+      );
+    }
+
+    const counts = await pool.query<{
+      league_id: string;
+      league: string;
+      status: string;
+      n: string;
+    }>(
+      `SELECT
+         game_results.league_id,
+         leagues.name AS league,
+         game_results.status,
+         count(*)::text AS n
+       FROM game_results
+       JOIN leagues ON leagues.id = game_results.league_id
+       GROUP BY game_results.league_id, leagues.name, game_results.status
+       ORDER BY leagues.name, game_results.status`,
+    );
+    console.log(`Result counts: ${counts.rows.length}`);
+    for (const row of counts.rows) {
+      console.log(
+        `count ${row.league} ${row.league_id} | ${row.status} | ${row.n}`,
+      );
+    }
+
     const games = await pool.query<{
       id: string;
       slug: string;
