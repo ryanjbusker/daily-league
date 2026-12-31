@@ -129,18 +129,26 @@ export function createApiClient(options: ApiClientOptions) {
 
     async ingestIos(
       payload: SharePayload,
-      extras?: { leagueId?: string | null; previewOnly?: boolean },
+      extras?: {
+        leagueId?: string | null;
+        leagueIds?: string[] | null;
+        previewOnly?: boolean;
+      },
     ): Promise<IngestResult> {
       if (isEmptySharePayload(payload)) {
         throw new ApiError("Nothing to submit", 400);
       }
       const { text, images } = buildIngestBody(payload);
+      const leagueIds =
+        Array.isArray(extras?.leagueIds) && extras.leagueIds.length > 0
+          ? extras.leagueIds
+          : undefined;
       const res = await authorizedFetch("/api/ingest/ios", {
         method: "POST",
         body: JSON.stringify({
           text,
           images: images.length ? images : undefined,
-          leagueId: extras?.leagueId ?? undefined,
+          leagueIds,
           previewOnly: extras?.previewOnly === true,
         }),
       });
@@ -149,7 +157,11 @@ export function createApiClient(options: ApiClientOptions) {
 
     async submitShare(
       payload: SharePayload,
-      extras?: { leagueId?: string | null; previewOnly?: boolean },
+      extras?: {
+        leagueId?: string | null;
+        leagueIds?: string[] | null;
+        previewOnly?: boolean;
+      },
     ): Promise<ShareOutcome> {
       try {
         const result = await this.ingestIos(payload, extras);

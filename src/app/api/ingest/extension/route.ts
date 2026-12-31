@@ -1,5 +1,6 @@
 import { authenticateApiToken } from "@/lib/api-tokens/tokens";
 import { jsonWithCors, extensionCorsHeaders } from "@/lib/extension/cors";
+import { parseLeagueIdsInput } from "@/lib/ingest/league-ids";
 import { summarizeMultiLeagueIngest } from "@/lib/ingest/outcome-summary";
 import { ingestMessage } from "@/lib/ingest/service";
 import type { IngestChannel } from "@/lib/ingest/types";
@@ -38,7 +39,7 @@ export async function POST(request: Request): Promise<Response> {
       channel,
       userId: auth.userId,
       text,
-      // One capture is recorded in every league the player belongs to.
+      leagueIds: parseLeagueIdsInput(body.leagueIds),
       leagueId: null,
       images: Array.isArray(body.images) ? body.images.map(String) : undefined,
       previewOnly,

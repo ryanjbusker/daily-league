@@ -59,34 +59,27 @@ type LeagueResolution =
 
 /**
  * Leagues that should receive this ingest.
- * An explicit leagueId stays on that league (web submit on a league page).
- * Share clients omit leagueId, and one send is recorded in every league
- * the player belongs to.
+ * Default: every active league the player belongs to.
+ * Optional `leagueIds` filters to a chosen subset (membership checked).
+ * A lone legacy `leagueId` does not restrict targets — submit is all-leagues
+ * unless the caller passes `leagueIds`.
  */
-async function resolveLeagueIds(
+export async function resolveLeagueIds(
   userId: string | null,
-  explicit: string | null | undefined,
+  options: {
+    leagueIds?: string[] | null;
+    leagueId?: string | null;
+  } = {},
 ): Promise<LeagueResolution> {
-  if (explicit) {
-    if (userId) {
-      try {
-        await requireMembership(userId, explicit);
-      } catch (error) {
-        if (error instanceof LeagueError) {
-          return { ok: false, message: error.message };
-        }
-        throw error;
-      }
-    }
-    return { ok: true, leagueIds: [explicit] };
-  }
+  void options.leagueId;
   if (!userId) {
     return {
       ok: false,
       message:
-        "Could not resolve league (pass leagueId, or sign in to a league account)",
+        "Could not resolve league (sign in to a league account, or pass leagueIds)",
     };
   }
+
   const leagues = await listLeagues(userId);
   if (leagues.length === 0) {
     return {
@@ -95,7 +88,36 @@ async function resolveLeagueIds(
         "This account is not in a league yet. Join a league, then share again.",
     };
   }
-  return { ok: true, leagueIds: leagues.map((league) => league.id) };
+
+  const requested = (options.leagueIds ?? [])
+    .map((id) => String(id || "").trim())
+    .filter(Boolean);
+  if (requested.length === 0) {
+    return { ok: true, leagueIds: leagues.map((league) => league.id) };
+  }
+
+  const membershipIds = new Set(leagues.map((league) => league.id));
+  const selected: string[] = [];
+  for (const id of requested) {
+    if (!membershipIds.has(id)) {
+      try {
+        await requireMembership(userId, id);
+      } catch (error) {
+        if (error instanceof LeagueError) {
+          return { ok: false, message: error.message };
+        }
+        throw error;
+      }
+    }
+    if (!selected.includes(id)) selected.push(id);
+  }
+  if (selected.length === 0) {
+    return {
+      ok: false,
+      message: "No leagues selected for this submit",
+    };
+  }
+  return { ok: true, leagueIds: selected };
 }
 
 /**
@@ -193,7 +215,10 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
         : new Date();
 
   const userId = await resolveUserId(input);
-  const leagueResolution = await resolveLeagueIds(userId, input.leagueId);
+  const leagueResolution = await resolveLeagueIds(userId, {
+    leagueIds: input.leagueIds,
+    leagueId: input.leagueId,
+  });
   const leagueIds = leagueResolution.ok ? leagueResolution.leagueIds : [];
   const leagueId = leagueIds.length === 1 ? leagueIds[0] : null;
   const leagueNameById = new Map<string, string>();
@@ -305,10 +330,10 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
       }
       const puzzleNumber = puzzleNumberFromShare(share);
       const dateSource = dateSourceFromShare(share);
-      // Leagueless / multi-league shares that fall back to "today" must not
+      // Multi-league / undated shares that fall back to "today" must not
       // silently accept an older puzzle number already superseded that day.
       if (
-        !input.leagueId &&
+        leagueIds.length > 1 &&
         dateSource === "league_game_day" &&
         puzzleNumber != null
       ) {

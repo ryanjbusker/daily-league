@@ -4,6 +4,7 @@
  */
 import { authenticateApiToken } from "@/lib/api-tokens/tokens";
 import { jsonWithCors, extensionCorsHeaders } from "@/lib/extension/cors";
+import { parseLeagueIdsInput } from "@/lib/ingest/league-ids";
 import { submitWithPersonalToken } from "@/lib/ingest/personal-token-submit";
 
 export async function OPTIONS(request: Request): Promise<Response> {
@@ -34,7 +35,8 @@ export async function POST(request: Request): Promise<Response> {
       body: {
         text: typeof body.text === "string" ? body.text : null,
         images: Array.isArray(body.images) ? body.images.map(String) : undefined,
-        leagueId: typeof body.leagueId === "string" ? body.leagueId : null,
+        leagueIds: parseLeagueIdsInput(body.leagueIds),
+        leagueId: null,
         externalId:
           typeof body.externalId === "string" ? body.externalId : null,
         previewOnly: body.previewOnly === true || body.autoSubmit === false,

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Link } from "expo-router";
 
+import { LeagueSwitcher } from "../../components/LeagueSwitcher";
 import { api } from "../../lib/client";
 import { useLeague } from "../../lib/league-context";
 import type { LeaderboardRange, LeaderboardResult } from "../../lib/types";
@@ -85,7 +86,7 @@ export default function LeaderboardScreen() {
         />
       }
     >
-      <Text style={styles.league}>{league?.name ?? "League"}</Text>
+      <LeagueSwitcher />
 
       <View style={styles.row}>
         {RANGES.map((item) => (

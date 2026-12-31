@@ -27,7 +27,9 @@ import {
   unlinkIdentity,
   verifyIdentityAsManager,
 } from "@/lib/ingest/identities";
+import { parseLeagueIdsInput } from "@/lib/ingest/league-ids";
 import { ingestMessage } from "@/lib/ingest/service";
+import { summarizeMultiLeagueIngest } from "@/lib/ingest/outcome-summary";
 import type {
   IdentityKind,
   IngestParsedItem,
@@ -36,7 +38,10 @@ import type {
 import {
   createLeagueForOwner,
   joinLeagueByInvite,
+  leaveLeague,
   LeagueError,
+  listLeagues,
+  listLeaguesWithGameEnabled,
   setLeagueGameActive,
   setMemberRole,
   updateAvatarUrl,
@@ -46,6 +51,7 @@ import {
   reviewCorrection,
   submitResult,
 } from "@/lib/results/service";
+import { writeSelectedLeagueCookie } from "@/lib/selected-league";
 import { requireUser } from "@/lib/session";
 import { ZodError } from "zod";
 
@@ -99,20 +105,90 @@ export async function joinLeagueAction(formData: FormData) {
 
 export async function submitResultAction(formData: FormData) {
   const user = await requireUser();
+  const fallbackLeagueId = String(formData.get("leagueId") ?? "");
+  const gameId = String(formData.get("gameId") ?? "");
+  const gameDate = String(formData.get("gameDate") ?? "");
+  const rawScore = Number(formData.get("rawScore"));
+  const chosen = parseLeagueIdsInput(formData.getAll("leagueIds"));
+  let redirectLeague = fallbackLeagueId;
+  let notice = "";
+  try {
+    const enabled = await listLeaguesWithGameEnabled(user.id, gameId);
+    const targets = chosen
+      ? enabled.filter((league) => chosen.includes(league.id))
+      : enabled;
+    if (targets.length === 0) {
+      throw new LeagueError(
+        "That game isn’t enabled in any of your selected leagues",
+      );
+    }
+    const notes: string[] = [];
+    for (const league of targets) {
+      try {
+        await submitResult({
+          userId: user.id,
+          leagueId: league.id,
+          gameId,
+          gameDate,
+          rawScore,
+        });
+        notes.push(`Saved to ${league.name}`);
+        revalidateLeagueScorePaths(league.id, gameId);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Submit failed";
+        notes.push(`${league.name}: ${message}`);
+      }
+    }
+    redirectLeague =
+      targets.find((league) => league.id === fallbackLeagueId)?.id ??
+      targets[0]!.id;
+    notice = notes.join(" · ");
+  } catch (error) {
+    redirectWithError(
+      `/leagues/${fallbackLeagueId || "unknown"}/submit`,
+      error,
+    );
+  }
+  redirect(
+    `/leagues/${redirectLeague}/mine?notice=${encodeURIComponent(notice)}`,
+  );
+}
+
+export async function setSelectedLeagueAction(formData: FormData) {
+  const user = await requireUser();
+  const leagueId = String(formData.get("leagueId") ?? "").trim();
+  const nextPath = String(formData.get("next") ?? "").trim() || "/leagues";
+  if (!leagueId) {
+    redirect(nextPath.startsWith("/") ? nextPath : "/leagues");
+  }
+  const leagues = await listLeagues(user.id);
+  if (!leagues.some((league) => league.id === leagueId)) {
+    redirectWithError("/leagues", new Error("You are not in that league"));
+  }
+  await writeSelectedLeagueCookie(leagueId);
+  revalidatePath("/", "layout");
+  const safeNext = nextPath.startsWith("/") ? nextPath : `/leagues/${leagueId}`;
+  // Swap league id in common /leagues/[id]/… paths so one-click switching
+  // stays on the same page kind.
+  const rewritten = safeNext.replace(
+    /^\/leagues\/[^/]+/,
+    `/leagues/${leagueId}`,
+  );
+  redirect(rewritten.startsWith("/leagues") ? rewritten : `/leagues/${leagueId}`);
+}
+
+export async function leaveLeagueAction(formData: FormData) {
+  const user = await requireUser();
   const leagueId = String(formData.get("leagueId") ?? "");
   try {
-    await submitResult({
-      userId: user.id,
-      leagueId,
-      gameId: String(formData.get("gameId") ?? ""),
-      gameDate: String(formData.get("gameDate") ?? ""),
-      rawScore: Number(formData.get("rawScore")),
-    });
+    await leaveLeague(user.id, leagueId);
   } catch (error) {
-    redirectWithError(`/leagues/${leagueId}/submit`, error);
+    redirectWithError("/leagues", error);
   }
-  revalidatePath(`/leagues/${leagueId}`);
-  redirect(`/leagues/${leagueId}/mine`);
+  revalidatePath("/leagues");
+  revalidatePath("/", "layout");
+  redirect("/leagues");
 }
 
 export async function requestCorrectionAction(formData: FormData) {
@@ -310,7 +386,8 @@ export async function rescoreCurrentGameAction(
 }
 
 export async function previewQuickSubmitAction(input: {
-  leagueId: string;
+  leagueId?: string | null;
+  leagueIds?: string[] | null;
   text?: string;
   images?: string[];
 }): Promise<{
@@ -318,13 +395,14 @@ export async function previewQuickSubmitAction(input: {
   ingestMessageId?: string;
   items?: IngestParsedItem[];
   failures?: ParseFailure[];
+  summary?: string | null;
 }> {
   const user = await requireUser();
   try {
     const result = await ingestMessage({
       channel: "web",
       userId: user.id,
-      leagueId: input.leagueId,
+      leagueIds: parseLeagueIdsInput(input.leagueIds),
       text: input.text ?? "",
       images: input.images,
       previewOnly: true,
@@ -334,6 +412,7 @@ export async function previewQuickSubmitAction(input: {
       items: result.items,
       failures: result.failures,
       error: result.errorMessage,
+      summary: result.errorMessage ?? null,
     };
   } catch (error) {
     if (error instanceof LeagueError) return { error: messageOf(error) };
@@ -342,7 +421,8 @@ export async function previewQuickSubmitAction(input: {
 }
 
 export async function confirmQuickSubmitAction(input: {
-  leagueId: string;
+  leagueId?: string | null;
+  leagueIds?: string[] | null;
   ingestMessageId: string;
   text: string;
 }): Promise<{
@@ -350,24 +430,43 @@ export async function confirmQuickSubmitAction(input: {
   items?: IngestParsedItem[];
   failures?: ParseFailure[];
   createdCount?: number;
+  summary?: string | null;
+  savedLeagueNames?: string[];
+  duplicateLeagueNames?: string[];
 }> {
   const user = await requireUser();
   try {
     const result = await ingestMessage({
       channel: "web",
       userId: user.id,
-      leagueId: input.leagueId,
+      leagueIds: parseLeagueIdsInput(input.leagueIds),
       text: input.text,
       previewOnly: false,
     });
-    revalidateLeagueScorePaths(input.leagueId);
+    const summary = summarizeMultiLeagueIngest({
+      items: result.items,
+      failures: result.failures,
+      createdResultIds: result.createdResultIds,
+    });
+    const touched = new Set(
+      result.items
+        .map((item) => item.leagueId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    if (input.leagueId) touched.add(input.leagueId);
+    for (const id of touched) {
+      revalidateLeagueScorePaths(id);
+    }
     return {
       items: result.items,
       failures: result.failures,
       createdCount: result.createdResultIds.length,
+      savedLeagueNames: summary.savedLeagueNames,
+      duplicateLeagueNames: summary.duplicateLeagueNames,
+      summary: summary.errorMessage,
       error:
         result.createdResultIds.length === 0
-          ? result.errorMessage ?? "Nothing was submitted"
+          ? summary.errorMessage ?? result.errorMessage ?? "Nothing was submitted"
           : undefined,
     };
   } catch (error) {

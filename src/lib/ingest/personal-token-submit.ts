@@ -7,10 +7,21 @@ const UNDO_WINDOW_MS = 2 * 60 * 1000;
 export type PersonalTokenIngestBody = {
   text?: string | null;
   images?: string[];
+  /** Optional subset of leagues; omit / empty = all active leagues. */
+  leagueIds?: string[] | null;
+  /** @deprecated Ignored for targeting; use leagueIds to restrict. */
   leagueId?: string | null;
   externalId?: string | null;
   previewOnly?: boolean;
 };
+
+function normalizeLeagueIds(body: PersonalTokenIngestBody): string[] | null {
+  if (Array.isArray(body.leagueIds)) {
+    const ids = body.leagueIds.map((id) => String(id || "").trim()).filter(Boolean);
+    return ids.length ? ids : null;
+  }
+  return null;
+}
 
 export type PersonalTokenIngestResponse = IngestResult & {
   alreadySubmitted: boolean;
@@ -52,7 +63,8 @@ export async function submitWithPersonalToken(input: {
     userId: input.userId,
     text: text.trim() ? text : null,
     images: images.length ? images : undefined,
-    // One personal send is recorded in every league the player belongs to.
+    // Default: every league. leagueIds (when set) filters the subset.
+    leagueIds: normalizeLeagueIds(input.body),
     leagueId: null,
     previewOnly: input.body.previewOnly === true,
     externalId: input.body.externalId ?? undefined,

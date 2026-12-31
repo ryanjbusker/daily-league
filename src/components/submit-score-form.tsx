@@ -2,6 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { submitResultAction } from "@/app/actions";
+import {
+  ChooseLeagues,
+  type ChooseLeagueOption,
+} from "@/components/choose-leagues";
 import { FormError } from "@/components/form-error";
 import { Button } from "@/components/ui/button";
 import { parseTimeToSeconds } from "@/lib/scoring/time";
@@ -16,11 +20,13 @@ export interface SubmitGameOption {
 
 export function SubmitScoreForm({
   leagueId,
+  leagues,
   games,
   today,
   error,
 }: {
   leagueId: string;
+  leagues: ChooseLeagueOption[];
   games: SubmitGameOption[];
   today: string;
   error?: string;
@@ -28,6 +34,9 @@ export function SubmitScoreForm({
   const [gameId, setGameId] = useState(games[0]?.gameId ?? "");
   const [rawText, setRawText] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
+  const [selectedLeagueIds, setSelectedLeagueIds] = useState<string[]>(() =>
+    leagues.map((league) => league.id),
+  );
 
   const selected = useMemo(
     () => games.find((game) => game.gameId === gameId) ?? games[0],
@@ -40,6 +49,10 @@ export function SubmitScoreForm({
     <form
       action={async (formData) => {
         setLocalError(null);
+        if (leagues.length > 1 && selectedLeagueIds.length === 0) {
+          setLocalError("Select at least one league");
+          return;
+        }
         if (inputKind === "time") {
           try {
             const seconds = parseTimeToSeconds(rawText);
@@ -51,11 +64,20 @@ export function SubmitScoreForm({
             return;
           }
         }
+        for (const id of selectedLeagueIds) {
+          formData.append("leagueIds", id);
+        }
         await submitResultAction(formData);
       }}
       className="flex max-w-md flex-col gap-4"
     >
       <input type="hidden" name="leagueId" value={leagueId} />
+      <ChooseLeagues
+        leagues={leagues}
+        selectedIds={selectedLeagueIds}
+        onChange={setSelectedLeagueIds}
+        idPrefix="manual-league"
+      />
       <label className="flex flex-col gap-1 text-sm">
         Game
         <select
@@ -107,7 +129,13 @@ export function SubmitScoreForm({
           <input
             name="rawScore"
             type="number"
-            step={inputKind === "decimal" ? "0.01" : inputKind === "percent" ? "0.1" : "any"}
+            step={
+              inputKind === "decimal"
+                ? "0.01"
+                : inputKind === "percent"
+                  ? "0.1"
+                  : "any"
+            }
             min={inputKind === "percent" ? 0 : undefined}
             max={inputKind === "percent" ? 100 : undefined}
             required

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -16,11 +16,24 @@ import type { IngestResult, ShareOutcome } from "../../lib/types";
 import { colors, radii } from "../../theme/colors";
 
 export default function SubmitScreen() {
-  const { connected, league, refresh } = useLeague();
+  const { connected, me, league, refresh } = useLeague();
+  const leagues = me?.leagues ?? [];
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<IngestResult | null>(null);
   const [outcome, setOutcome] = useState<ShareOutcome | null>(null);
   const [busy, setBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
+
+  const effectiveSelected = useMemo(() => {
+    if (selectedIds) return selectedIds;
+    return leagues.map((item) => item.id);
+  }, [selectedIds, leagues]);
+
+  function leagueIdsPayload(): string[] | undefined {
+    if (leagues.length <= 1) return undefined;
+    if (effectiveSelected.length === leagues.length) return undefined;
+    return effectiveSelected;
+  }
 
   if (!connected) {
     return (
@@ -35,12 +48,21 @@ export default function SubmitScreen() {
 
   async function runPreview() {
     if (!text.trim() || busy) return;
+    if (leagues.length > 1 && effectiveSelected.length === 0) {
+      setOutcome({
+        kind: "error",
+        title: "Pick a league",
+        detail: "Select at least one league.",
+        createdResultIds: [],
+      });
+      return;
+    }
     setBusy(true);
     setOutcome(null);
     try {
       const result = await api.ingestIos(
         { text },
-        { leagueId: league?.id, previewOnly: true },
+        { leagueIds: leagueIdsPayload(), previewOnly: true },
       );
       setPreview(result);
     } catch (err) {
@@ -58,9 +80,21 @@ export default function SubmitScreen() {
 
   async function confirm() {
     if (!text.trim() || busy) return;
+    if (leagues.length > 1 && effectiveSelected.length === 0) {
+      setOutcome({
+        kind: "error",
+        title: "Pick a league",
+        detail: "Select at least one league.",
+        createdResultIds: [],
+      });
+      return;
+    }
     setBusy(true);
     try {
-      const result = await api.submitShare({ text });
+      const result = await api.submitShare(
+        { text },
+        { leagueIds: leagueIdsPayload() },
+      );
       setOutcome(result);
       setPreview(null);
       if (result.kind === "submitted") {
@@ -80,9 +114,49 @@ export default function SubmitScreen() {
     >
       <Text style={styles.title}>Submit</Text>
       <Text style={styles.muted}>
-        Paste a game share, preview the parse, then confirm. Share Extension
-        still works from any game.
+        Paste a game share, preview the parse, then confirm. Defaults to every
+        league you belong to where the game is enabled
+        {league ? ` (viewing ${league.name})` : ""}.
       </Text>
+
+      {leagues.length > 1 ? (
+        <View style={styles.choose}>
+          <Text style={styles.chooseTitle}>Choose leagues</Text>
+          <Pressable
+            style={styles.checkRow}
+            onPress={() =>
+              setSelectedIds(
+                effectiveSelected.length === leagues.length
+                  ? []
+                  : leagues.map((item) => item.id),
+              )
+            }
+          >
+            <Text style={styles.checkMark}>
+              {effectiveSelected.length === leagues.length ? "☑" : "☐"}
+            </Text>
+            <Text style={styles.body}>All leagues</Text>
+          </Pressable>
+          {leagues.map((item) => {
+            const on = effectiveSelected.includes(item.id);
+            return (
+              <Pressable
+                key={item.id}
+                style={styles.checkRow}
+                onPress={() => {
+                  const next = on
+                    ? effectiveSelected.filter((id) => id !== item.id)
+                    : [...effectiveSelected, item.id];
+                  setSelectedIds(next);
+                }}
+              >
+                <Text style={styles.checkMark}>{on ? "☑" : "☐"}</Text>
+                <Text style={styles.body}>{item.name}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
 
       <TextInput
         style={styles.input}
@@ -119,14 +193,19 @@ export default function SubmitScreen() {
 
       {preview ? (
         <View style={styles.preview}>
-          <Text style={styles.previewTitle}>Preview</Text>
+          <Text style={styles.previewTitle}>Per-league preview</Text>
           {preview.items.map((item, index) => (
-            <Text key={`${item.gameId}-${index}`} style={styles.muted}>
+            <Text
+              key={`${item.leagueId ?? "x"}-${item.gameId}-${index}`}
+              style={styles.muted}
+            >
+              {item.leagueName ? `${item.leagueName} · ` : ""}
               {item.gameName}: raw {item.parsed.rawScore}
               {item.normalizedScore != null
                 ? ` · norm ${item.normalizedScore}`
                 : ""}{" "}
               ({item.status})
+              {item.error ? ` — ${item.error}` : ""}
             </Text>
           ))}
           {preview.failures.map((failure, index) => (
@@ -173,6 +252,11 @@ const styles = StyleSheet.create({
     fontSize: 22,
     color: colors.foreground,
   },
+  body: {
+    fontFamily: "DMSans_500Medium",
+    fontSize: 15,
+    color: colors.foreground,
+  },
   muted: {
     fontFamily: "DMSans_400Regular",
     fontSize: 13,
@@ -183,6 +267,26 @@ const styles = StyleSheet.create({
     color: colors.foreground,
     fontFamily: "DMSans_500Medium",
     textDecorationLine: "underline",
+  },
+  choose: {
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    padding: 12,
+    backgroundColor: colors.card,
+  },
+  chooseTitle: {
+    fontFamily: "DMSans_700Bold",
+    fontSize: 13,
+    color: colors.foreground,
+  },
+  checkRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  checkMark: {
+    fontFamily: "DMSans_400Regular",
+    fontSize: 18,
+    color: colors.foreground,
+    width: 22,
   },
   input: {
     minHeight: 140,
