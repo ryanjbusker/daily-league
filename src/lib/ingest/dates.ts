@@ -38,14 +38,14 @@ const MONTHS: Record<string, number> = {
   dec: 12,
 };
 
-/** Parse "June 18" / "July 20" using a reference instant for the year. */
+/** Parse "June 18" / "July 20" / "July 27th, 2026" using a reference instant for the year. */
 export function parseMonthDay(
   monthDay: string,
   reference: Date = new Date(),
 ): string {
   const match = monthDay
     .trim()
-    .match(/^([A-Za-z]+)\s+(\d{1,2})(?:,?\s*(\d{4}))?$/);
+    .match(/^([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?$/i);
   if (!match) throw new Error(`Unrecognized month/day: ${monthDay}`);
   const month = MONTHS[match[1].toLowerCase()];
   if (!month) throw new Error(`Unrecognized month: ${match[1]}`);
@@ -61,4 +61,60 @@ export function parseMonthDay(
     iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   }
   return iso;
+}
+
+const EXPLICIT_DATE_PATTERNS: RegExp[] = [
+  // ISO
+  /\b(\d{4}-\d{2}-\d{2})\b/,
+  // December 31, 2026 / July 27th, 2026 / Dec 31 2026
+  /\b((?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s*\d{4})?)\b/i,
+];
+
+/**
+ * Pull an explicit calendar date from share text when the game includes one.
+ * Does not guess from puzzle numbers — those are not a fixed offset from a date.
+ */
+export function extractExplicitShareDate(
+  text: string,
+  reference: Date = new Date(),
+): string | null {
+  for (const pattern of EXPLICIT_DATE_PATTERNS) {
+    const match = text.match(pattern);
+    if (!match?.[1]) continue;
+    const raw = match[1];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    try {
+      return parseMonthDay(raw, reference);
+    } catch {
+      /* try next pattern */
+    }
+  }
+  return null;
+}
+
+export type ShareDateResolution = {
+  gameDate: string;
+  dateSource: "share_text" | "league_game_day";
+};
+
+/**
+ * Resolve the league game date for a share:
+ * 1. Explicit date in the text, if present
+ * 2. Otherwise the submission-time league game day (America/Chicago)
+ *
+ * Never derive the date from a puzzle-number epoch.
+ */
+export function resolveShareGameDate(input: {
+  text: string;
+  fallbackDate: string;
+  reference?: Date;
+}): ShareDateResolution {
+  const explicit = extractExplicitShareDate(
+    input.text,
+    input.reference ?? new Date(`${input.fallbackDate}T18:00:00.000Z`),
+  );
+  if (explicit) {
+    return { gameDate: explicit, dateSource: "share_text" };
+  }
+  return { gameDate: input.fallbackDate, dateSource: "league_game_day" };
 }

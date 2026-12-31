@@ -53,7 +53,10 @@ export type ParserConfig =
       scoreGroup?: string;
       puzzleGroup?: string;
       dateGroup?: string;
-      /** Optional epoch YYYY-MM-DD for puzzleGroup → date */
+      /**
+       * Deprecated: puzzle-number epochs are not used for dating.
+       * Kept so older saved configs still load; ignored by the parser.
+       */
       puzzleEpoch?: string;
     };
 

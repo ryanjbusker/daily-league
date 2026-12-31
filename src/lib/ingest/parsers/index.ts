@@ -70,13 +70,13 @@ function parseBuiltin(
   receivedAt: Date,
 ): ParsedShare | null {
   if (looksLikeKrillion(chunk)) {
-    return parseKrillionShare(chunk, fallbackDate);
+    return parseKrillionShare(chunk, fallbackDate, receivedAt);
   }
   if (looksLikeNoillirk(chunk)) {
-    return parseNoillirkShare(chunk, fallbackDate);
+    return parseNoillirkShare(chunk, fallbackDate, receivedAt);
   }
   if (looksLikeFermi(chunk)) {
-    return parseFermiShare(chunk, fallbackDate);
+    return parseFermiShare(chunk, fallbackDate, receivedAt);
   }
   if (looksLikeMapTap(chunk)) {
     return parseMapTapShare(chunk, receivedAt);
@@ -88,13 +88,14 @@ function parseCustom(
   chunk: string,
   game: LeagueGameParseTarget,
   fallbackDate: string,
+  receivedAt: Date,
 ): ParsedShare | null {
   const config = (game.parserConfig ?? {}) as ParserConfig;
   if (!config || !("mode" in config) || config.mode !== "regex") return null;
   if (config.header && !new RegExp(config.header, "i").test(chunk)) {
     return null;
   }
-  return parseRegexShare(chunk, game.slug, config, fallbackDate);
+  return parseRegexShare(chunk, game.slug, config, fallbackDate, receivedAt);
 }
 
 export function parseShareChunks(
@@ -128,7 +129,7 @@ export function parseShareChunks(
       if (["krillion", "noillirk", "fermi", "maptap"].includes(game.slug)) {
         continue;
       }
-      matched = parseCustom(chunk, game, fallbackDate);
+      matched = parseCustom(chunk, game, fallbackDate, receivedAt);
       if (matched) break;
     }
     if (matched) {

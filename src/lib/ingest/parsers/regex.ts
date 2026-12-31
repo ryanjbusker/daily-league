@@ -1,4 +1,4 @@
-import { puzzleNumberToDate } from "@/lib/ingest/dates";
+import { resolveShareGameDate } from "@/lib/ingest/dates";
 import type { ParsedShare, ParserConfig } from "@/lib/ingest/types";
 
 export function parseRegexShare(
@@ -6,6 +6,7 @@ export function parseRegexShare(
   slug: string,
   config: Extract<ParserConfig, { mode: "regex" }>,
   fallbackDate?: string,
+  reference: Date = new Date(),
 ): ParsedShare | null {
   let regex: RegExp;
   try {
@@ -27,20 +28,23 @@ export function parseRegexShare(
   const puzzle = match.groups[puzzleKey];
   const dateGroup = match.groups[dateKey];
 
+  if (!fallbackDate) return null;
+
   let gameDate = fallbackDate;
-  let dateSource = "fallback";
+  let dateSource: "share_text" | "league_game_day" | "regex_date" =
+    "league_game_day";
   if (dateGroup && /^\d{4}-\d{2}-\d{2}$/.test(dateGroup)) {
     gameDate = dateGroup;
     dateSource = "regex_date";
-  } else if (puzzle && config.puzzleEpoch) {
-    try {
-      gameDate = puzzleNumberToDate(config.puzzleEpoch, Number(puzzle));
-      dateSource = "regex_puzzle_epoch";
-    } catch {
-      /* keep fallback */
-    }
+  } else {
+    const resolved = resolveShareGameDate({
+      text: text.trim(),
+      fallbackDate,
+      reference,
+    });
+    gameDate = resolved.gameDate;
+    dateSource = resolved.dateSource;
   }
-  if (!gameDate) return null;
 
   return {
     gameSlug: slug,
@@ -48,9 +52,12 @@ export function parseRegexShare(
     rawScore,
     rawMetadata: {
       groups: match.groups,
+      puzzleNumber: puzzle != null ? Number(puzzle) : null,
       dateSource,
+      // puzzleEpoch in parser config is ignored for dating (kept for display only).
+      puzzleEpochIgnored: Boolean(config.puzzleEpoch),
     },
     sourceText: text.trim(),
-    confidence: dateSource === "fallback" ? "low" : "medium",
+    confidence: dateSource === "league_game_day" ? "medium" : "high",
   };
 }

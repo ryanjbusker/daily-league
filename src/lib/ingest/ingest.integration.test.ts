@@ -3,7 +3,12 @@ import { Pool } from "pg";
 import { linkIdentity } from "@/lib/ingest/identities";
 import { ingestMessage } from "@/lib/ingest/service";
 import { createLeagueForOwner } from "@/lib/leagues/service";
+import { leagueGameDate } from "@/lib/results/game-date";
 import { submitResult } from "@/lib/results/service";
+
+/** Fixed instant so league game day stays stable under America/Chicago. */
+const SHARE_AT = new Date("2026-12-08T18:00:00.000Z");
+const SHARE_GAME_DATE = leagueGameDate(SHARE_AT);
 
 const databaseUrl =
   process.env.TEST_DATABASE_URL ??
@@ -115,7 +120,7 @@ Final score: 828`;
       userId: "owner-1",
       leagueId,
       gameId: games.rows[0].id,
-      gameDate: "2026-12-08",
+      gameDate: SHARE_GAME_DATE,
       rawScore: 375,
     });
 
@@ -124,6 +129,7 @@ Final score: 828`;
       userId: "owner-1",
       leagueId,
       text: "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟",
+      receivedAt: SHARE_AT,
     });
     expect(result.createdResultIds).toHaveLength(0);
     expect(result.items[0].status).toBe("duplicate");
@@ -254,7 +260,7 @@ Final score: 828`;
       userId: "owner-1",
       leagueId: alphaId,
       gameId: games.rows[0].id,
-      gameDate: "2026-12-08",
+      gameDate: SHARE_GAME_DATE,
       rawScore: 375,
     });
 
@@ -262,6 +268,7 @@ Final score: 828`;
       channel: "ios",
       userId: "owner-1",
       text: "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟",
+      receivedAt: SHARE_AT,
     });
 
     expect(result.status).toBe("submitted");

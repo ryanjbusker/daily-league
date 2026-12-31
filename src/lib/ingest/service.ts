@@ -98,6 +98,48 @@ async function resolveLeagueIds(
   return { ok: true, leagueIds: leagues.map((league) => league.id) };
 }
 
+/**
+ * When dating from the submission day (no date in the share), a puzzle number
+ * lower than one already recorded for that game/day is treated as an old share
+ * that must not silently land on today.
+ */
+async function highestPuzzleSeenForGameDay(input: {
+  userId: string;
+  gameId: string;
+  gameDate: string;
+}): Promise<number | null> {
+  const result = await getPool().query<{ maxPuzzle: string | null }>(
+    `SELECT MAX((raw_metadata->>'puzzleNumber')::int)::text AS "maxPuzzle"
+     FROM game_results
+     WHERE user_id = $1
+       AND game_id = $2
+       AND game_date = $3
+       AND status = 'active'
+       AND raw_metadata ? 'puzzleNumber'`,
+    [input.userId, input.gameId, input.gameDate],
+  );
+  const value = result.rows[0]?.maxPuzzle;
+  if (value == null) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function puzzleNumberFromShare(share: {
+  rawMetadata: Record<string, unknown>;
+}): number | null {
+  const raw = share.rawMetadata.puzzleNumber;
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string" && /^\d+$/.test(raw)) return Number(raw);
+  return null;
+}
+
+function dateSourceFromShare(share: {
+  rawMetadata: Record<string, unknown>;
+}): string | null {
+  const raw = share.rawMetadata.dateSource;
+  return typeof raw === "string" ? raw : null;
+}
+
 async function collectText(input: IngestInput): Promise<{
   text: string;
   imageRefs: string[];
@@ -260,6 +302,35 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
           reason: `${share.gameSlug} is not enabled in ${leagueName}`,
         });
         continue;
+      }
+      const puzzleNumber = puzzleNumberFromShare(share);
+      const dateSource = dateSourceFromShare(share);
+      // Leagueless / multi-league shares that fall back to "today" must not
+      // silently accept an older puzzle number already superseded that day.
+      if (
+        !input.leagueId &&
+        dateSource === "league_game_day" &&
+        puzzleNumber != null
+      ) {
+        const highest = await highestPuzzleSeenForGameDay({
+          userId,
+          gameId: game.gameId,
+          gameDate: share.gameDate,
+        });
+        if (highest != null && puzzleNumber < highest) {
+          items.push({
+            parsed: share,
+            gameId: game.gameId,
+            gameName: game.name,
+            leagueId: targetLeagueId,
+            leagueName,
+            normalizedScore: null,
+            formulaVersion: null,
+            status: "error",
+            error: `Puzzle #${puzzleNumber} looks older than #${highest} already recorded for ${share.gameDate}; needs review (share may be from a previous day)`,
+          });
+          continue;
+        }
       }
       try {
         const preview = await previewNormalizedScore(

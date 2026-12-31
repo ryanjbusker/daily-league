@@ -126,6 +126,7 @@ Sources:
 - A question score is a multiple of the real answer. 1× is exact. 2× is half or double. 10× is ten times off.
 - Lower raw scores are better.
 - The official FAQ says the day's score is the average of the three questions. The official prose does not say whether that average is geometric or arithmetic, and it does not state a 1,000 cap.
+- Puzzle numbers are not a fixed calendar offset (homepage `#158` is Dec 31, 2026 while `No. 005` is dated July 27, 2026). League game dates come from an explicit share date or the submission’s America/Chicago game day — never from a puzzle-number epoch.
 
 ### Verified from the live client
 

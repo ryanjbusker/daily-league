@@ -44,13 +44,12 @@ number. Those are **not** the daily and should be rejected for league play.
 
 | Field | Source |
 | --- | --- |
-| Puzzle number | `#146` / `#120` |
+| Puzzle number | `#146` / `#120` → `rawMetadata.puzzleNumber` only |
 | Raw score | `375` / `430` (0–700) |
 | Tier emojis | Second token row → `rawMetadata.tiers` |
-| Game date | Puzzle # with epoch **2026-07-16** = `#1` (glossary) |
+| Game date | Explicit date in the share text if present; otherwise the submission’s league game day (`America/Chicago`). Puzzle numbers are **not** converted to dates. |
 
-**Confidence:** high on name, score, and emoji row. Epoch for `#1` is from a
-secondary glossary that cites the client; treat as high-medium.
+**Confidence:** high on name, score, and emoji row.
 
 ---
 
@@ -78,12 +77,12 @@ Only numbered Daily shares count for the league.
 
 | Field | Source |
 | --- | --- |
-| Puzzle number | `#12` |
+| Puzzle number | `#12` → `rawMetadata.puzzleNumber` only |
 | People pulled | `40` in `🧍40/100` |
 | Raw score | **people × 25** → points (official: every 25 points pulls one person; perfect Daily = 100 people = 2500 points) |
 | Title | e.g. `Close Call` → `rawMetadata.title` |
 | Circles | colour row → `rawMetadata.bands` |
-| Game date | Puzzle # with epoch **2026-10-15** = `#1` (official how-to-play) |
+| Game date | Explicit date in the share text if present; otherwise the submission’s league game day (`America/Chicago`). Puzzle numbers are **not** converted to dates. |
 
 **Caveat:** Share text shows people, not the points total. Points are recovered
 as `people * 25`, which matches the published mapping when points are multiples
@@ -100,6 +99,7 @@ of 25. If Noillirk ever shows points in the share card, prefer that number.
 - [Threads @poodrig](https://www.threads.com/@poodrig/post/DdYeCFFF81E/fermi-no-score-top-fermi-gg-s-daily/) (17 Sep 2026) — pasted share
 - [Reddit r/northernlion](https://www.reddit.com/r/northernlion/comments/1w2nr36/found_a_new_dle_that_nl_would_be_really_good_at/) (30 Aug 2026) — comment paste
 - [dle.wtf Fermi notes](https://dle.wtf/fermi) / [Pickdle](https://pickdle.org/games/fermi-gg) — scoring description
+- Live fermi.gg homepage (31 Dec 2026) — `Fermi #158 - December 31, 2026`; example `Fermi No. 005 - July 27th, 2026`
 - Live client notes in `docs/SCORING_SPEC.md`
 
 **Examples (real)**
@@ -127,20 +127,15 @@ Fermi · No. 36
 
 | Field | Source |
 | --- | --- |
-| Puzzle number | `No. 53` |
+| Puzzle number | `No. 53` → `rawMetadata.puzzleNumber` only |
 | Raw score | Day multiplier before `score` (`1.72`) — lower is better |
 | Per-question factors | `01`/`02`/`03` lines → `rawMetadata.factors` |
 | Percentile | optional `top 3%` → `rawMetadata.percentile` |
-| Game date | See epoch note below |
+| Game date | Explicit date in the share / title if present (e.g. `December 31, 2026`); otherwise the submission’s league game day (`America/Chicago`) |
 
-**Epoch (medium / unverified exact day-1):**
+**Do not use a puzzle-number epoch.** Fermi’s numbering is not a fixed calendar offset: `#158` is December 31, 2026 on the live site, but `No. 005 - July 27th, 2026` implies a different day-1 than any constant that would put `#158` on Dec 31. Puzzles drop at midnight ET; the league still records the Central Time game day of the submission when the share has no date.
 
-- No. 36 posted ~30 Aug 2026 → day 1 ≈ 26 Jul 2026
-- No. 53 posted ~17 Sep 2026 → day 1 ≈ 27 Jul 2026
-
-Parser uses **2026-07-26** as `#1` and records `rawMetadata.dateSource = "puzzle_epoch_unverified"` when the date comes from the number. Prefer an explicit date if Fermi ever adds one. Easy to retune in `parsers/fermi.ts`.
-
-**Confidence:** high on text shape and raw multiplier; medium on puzzle→calendar mapping.
+**Confidence:** high on text shape and raw multiplier; high on “use share date or submission day,” never invent a date from the puzzle number.
 
 ---
 
@@ -189,7 +184,9 @@ Managers can attach a **parser config** on a league-owned game:
 - `regex` — pattern with named groups `score` and optional `puzzle` / `date`
 
 Builtin catalog parsers always win for the four seeded slugs. Regex configs are
-for new games so they do not need a code change.
+for new games so they do not need a code change. `puzzleEpoch` on a regex config
+is ignored for dating (kept only so older saved configs still load); use a
+`date` group or the submission league game day.
 
 ---
 
