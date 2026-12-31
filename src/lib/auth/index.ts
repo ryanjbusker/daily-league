@@ -23,6 +23,7 @@ import {
 } from "@/lib/auth/oauth-invite";
 import { getDb, isDatabaseConfigured } from "@/lib/db/client";
 import { authSchema, profiles } from "@/lib/db/schema";
+import { publicOrigin } from "@/lib/http/public-origin";
 import { ensureBootstrapLeague, joinLeagueByInvite } from "@/lib/leagues/service";
 
 export function isAuthConfigured(): boolean {
@@ -30,11 +31,7 @@ export function isAuthConfigured(): boolean {
 }
 
 function authBaseUrl(): string {
-  return (
-    process.env.BETTER_AUTH_URL ??
-    process.env.RENDER_EXTERNAL_URL ??
-    "http://localhost:3000"
-  );
+  return publicOrigin();
 }
 
 function trustedOrigins(): string[] {

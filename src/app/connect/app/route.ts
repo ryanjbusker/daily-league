@@ -3,6 +3,7 @@ import {
   isAllowedAppRedirect,
   safeInternalNext,
 } from "@/lib/connect/codes";
+import { redirectResponse } from "@/lib/http/public-origin";
 import { getOptionalUser } from "@/lib/session";
 
 /**
@@ -26,10 +27,9 @@ export async function GET(request: Request): Promise<Response> {
   const returnPath = `/connect/app?redirect=${encodeURIComponent(redirectUri!)}`;
   const user = await getOptionalUser();
   if (!user) {
-    const signIn = new URL("/sign-in", url.origin);
     const next = safeInternalNext(returnPath) ?? returnPath;
-    signIn.searchParams.set("next", next);
-    return Response.redirect(signIn, 302);
+    const signInPath = `/sign-in?next=${encodeURIComponent(next)}`;
+    return redirectResponse(signInPath, { request });
   }
 
   const { code } = await createDeviceConnectCode({
@@ -41,5 +41,5 @@ export async function GET(request: Request): Promise<Response> {
 
   const target = new URL(redirectUri!);
   target.searchParams.set("code", code);
-  return Response.redirect(target.toString(), 302);
+  return redirectResponse(target.toString(), { request });
 }

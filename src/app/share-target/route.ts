@@ -1,13 +1,19 @@
-import { redirect } from "next/navigation";
+import { redirectResponse } from "@/lib/http/public-origin";
 import { listLeagues } from "@/lib/leagues/service";
-import { requireUser } from "@/lib/session";
+import { getOptionalUser } from "@/lib/session";
 
 /**
  * Web Share Target receiver (PWA). Accepts shared text/title/url (+ optional image)
  * and redirects into Quick submit with the payload as query/body staging.
  */
 export async function POST(request: Request): Promise<Response> {
-  const user = await requireUser();
+  const user = await getOptionalUser();
+  if (!user) {
+    return redirectResponse(
+      `/sign-in?next=${encodeURIComponent("/share-target")}`,
+      { request },
+    );
+  }
   const form = await request.formData();
   // Node/DOM FormData typings conflict under @types/node; read via a narrow view.
   const fields = form as unknown as { get(name: string): unknown };
@@ -18,7 +24,10 @@ export async function POST(request: Request): Promise<Response> {
 
   const leagues = await listLeagues(user.id);
   if (leagues.length === 0) {
-    return redirect("/leagues?error=" + encodeURIComponent("Join a league first"));
+    return redirectResponse(
+      "/leagues?error=" + encodeURIComponent("Join a league first"),
+      { request },
+    );
   }
 
   const leagueId = leagues[0].id;
@@ -26,9 +35,12 @@ export async function POST(request: Request): Promise<Response> {
   if (combined) params.set("paste", combined);
   params.set("from", "share_target");
   // Optional auto-confirm flag from user prefs could be wired later via cookie.
-  return redirect(`/leagues/${leagueId}/submit?${params.toString()}`);
+  return redirectResponse(
+    `/leagues/${leagueId}/submit?${params.toString()}`,
+    { request },
+  );
 }
 
-export async function GET(): Promise<Response> {
-  return redirect("/leagues");
+export async function GET(request: Request): Promise<Response> {
+  return redirectResponse("/leagues", { request });
 }
