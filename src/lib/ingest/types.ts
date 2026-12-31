@@ -84,6 +84,7 @@ export interface IngestParsedItem {
   gameId: string;
   gameName: string;
   leagueId?: string;
+  leagueName?: string;
   normalizedScore: number | null;
   formulaVersion: number | null;
   status: "ready" | "duplicate" | "error";

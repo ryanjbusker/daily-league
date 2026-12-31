@@ -109,13 +109,49 @@ describe("outcomeFromIngestResult", () => {
         {
           ...baseItem,
           status: "duplicate",
-          error: "already submitted for this game date",
+          leagueName: "Daily Gamers",
+          error: "Already submitted in Daily Gamers",
         },
       ],
       failures: [],
       createdResultIds: [],
+      alreadySubmitted: true,
+      duplicateLeagueNames: ["Daily Gamers"],
     };
-    expect(outcomeFromIngestResult(result).kind).toBe("already_submitted");
+    const outcome = outcomeFromIngestResult(result);
+    expect(outcome.kind).toBe("already_submitted");
+    expect(outcome.detail).toBe("Already submitted in Daily Gamers");
+  });
+
+  it("maps partial multi-league success as submitted with league names", () => {
+    const result: IngestResult = {
+      ingestMessageId: "m4",
+      status: "needs_review",
+      items: [
+        {
+          ...baseItem,
+          leagueName: "Daily League",
+          status: "ready",
+        },
+        {
+          ...baseItem,
+          leagueName: "Daily Gamers",
+          status: "duplicate",
+          error: "Already submitted in Daily Gamers",
+        },
+      ],
+      failures: [],
+      createdResultIds: ["r-saved"],
+      errorMessage:
+        "Saved to Daily League. Already submitted in Daily Gamers",
+      savedLeagueNames: ["Daily League"],
+      duplicateLeagueNames: ["Daily Gamers"],
+    };
+    const outcome = outcomeFromIngestResult(result);
+    expect(outcome.kind).toBe("submitted");
+    expect(outcome.detail).toContain("Saved to Daily League");
+    expect(outcome.detail).toContain("Already submitted in Daily Gamers");
+    expect(outcome.createdResultIds).toEqual(["r-saved"]);
   });
 
   it("maps parse failures as couldn't read", () => {

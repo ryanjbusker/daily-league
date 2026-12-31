@@ -128,6 +128,7 @@ Final score: 828`;
     expect(result.createdResultIds).toHaveLength(0);
     expect(result.items[0].status).toBe("duplicate");
     expect(result.status).toBe("needs_review");
+    expect(result.errorMessage).toMatch(/Already submitted in/i);
   });
 
   it("records unknown senders as needs_review", async () => {
@@ -237,5 +238,63 @@ Final score: 828`;
       [explicit.createdResultIds[0]],
     );
     expect(explicitLeague.rows[0].league_id).toBe(zuluId);
+  });
+
+  it("treats a multi-league retry as partial success when one league already has the score", async () => {
+    await insertUser("owner-1", "owner@example.test", "Owner");
+    const alphaId = await createLeagueForOwner("owner-1", "Alpha League");
+    const zuluId = await createLeagueForOwner("owner-1", "Zulu League");
+    const games = await pool.query<{ id: string }>(
+      `SELECT games.id FROM league_games
+       JOIN games ON games.id = league_games.game_id
+       WHERE league_games.league_id = $1 AND games.slug = 'krillion'`,
+      [alphaId],
+    );
+    await submitResult({
+      userId: "owner-1",
+      leagueId: alphaId,
+      gameId: games.rows[0].id,
+      gameDate: "2026-12-08",
+      rawScore: 375,
+    });
+
+    const result = await ingestMessage({
+      channel: "ios",
+      userId: "owner-1",
+      text: "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟",
+    });
+
+    expect(result.status).toBe("submitted");
+    expect(result.createdResultIds).toHaveLength(1);
+    expect(result.errorMessage).toMatch(/Saved to Zulu League/i);
+    expect(result.errorMessage).toMatch(/Already submitted in Alpha League/i);
+
+    const saved = await pool.query<{ league_id: string }>(
+      "SELECT league_id FROM game_results WHERE id = $1",
+      [result.createdResultIds[0]],
+    );
+    expect(saved.rows[0].league_id).toBe(zuluId);
+
+    const statuses = result.items
+      .map((item) => ({
+        leagueId: item.leagueId,
+        status: item.status,
+        error: item.error,
+      }))
+      .sort((a, b) => String(a.leagueId).localeCompare(String(b.leagueId)));
+    expect(statuses).toEqual(
+      [
+        {
+          leagueId: alphaId,
+          status: "duplicate",
+          error: "Already submitted in Alpha League",
+        },
+        {
+          leagueId: zuluId,
+          status: "ready",
+          error: undefined,
+        },
+      ].sort((a, b) => a.leagueId.localeCompare(b.leagueId)),
+    );
   });
 });

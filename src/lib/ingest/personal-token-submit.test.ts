@@ -95,8 +95,9 @@ describe("submitWithPersonalToken", () => {
   it("marks alreadySubmitted for duplicate-only responses", async () => {
     ingestMessageMock.mockResolvedValue(
       submittedResult({
-        status: "parsed",
+        status: "needs_review",
         createdResultIds: [],
+        errorMessage: "Already submitted in Daily Gamers",
         items: [
           {
             parsed: {
@@ -109,10 +110,11 @@ describe("submitWithPersonalToken", () => {
             },
             gameId: "g1",
             gameName: "Krillion",
+            leagueName: "Daily Gamers",
             normalizedScore: 75,
             formulaVersion: 1,
             status: "duplicate",
-            error: "already submitted",
+            error: "Already submitted in Daily Gamers",
           },
         ],
       }),
@@ -126,7 +128,71 @@ describe("submitWithPersonalToken", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.result.alreadySubmitted).toBe(true);
+      expect(result.result.errorMessage).toBe(
+        "Already submitted in Daily Gamers",
+      );
       expect(result.result.undoUntil).toBeNull();
+    }
+  });
+
+  it("treats partial multi-league save as success, not a bare duplicate", async () => {
+    ingestMessageMock.mockResolvedValue(
+      submittedResult({
+        status: "needs_review",
+        createdResultIds: ["r-new"],
+        errorMessage: "Some items need review",
+        items: [
+          {
+            parsed: {
+              gameSlug: "krillion",
+              gameDate: "2026-12-30",
+              rawScore: 375,
+              rawMetadata: {},
+              sourceText: "Krillion #146",
+              confidence: "high",
+            },
+            gameId: "g1",
+            gameName: "Krillion",
+            leagueName: "Daily League",
+            normalizedScore: 75,
+            formulaVersion: 1,
+            status: "ready",
+          },
+          {
+            parsed: {
+              gameSlug: "krillion",
+              gameDate: "2026-12-30",
+              rawScore: 375,
+              rawMetadata: {},
+              sourceText: "Krillion #146",
+              confidence: "high",
+            },
+            gameId: "g1",
+            gameName: "Krillion",
+            leagueName: "Daily Gamers",
+            normalizedScore: 75,
+            formulaVersion: 1,
+            status: "duplicate",
+            error: "Already submitted in Daily Gamers",
+          },
+        ],
+      }),
+    );
+
+    const result = await submitWithPersonalToken({
+      userId: "u1",
+      channel: "ios",
+      body: { text: "Krillion #146 🦐 375  🦑🏮🐟🌟🫧🦑🐟" },
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.result.alreadySubmitted).toBe(false);
+      expect(result.result.status).toBe("submitted");
+      expect(result.result.errorMessage).toContain("Saved to Daily League");
+      expect(result.result.errorMessage).toContain(
+        "Already submitted in Daily Gamers",
+      );
+      expect(result.result.undoUntil).toBeTruthy();
     }
   });
 

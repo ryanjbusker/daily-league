@@ -78,32 +78,62 @@ export function fetchStatus(leagueId) {
   return request(`/api/extension/status${query}`);
 }
 
+function joinNames(names) {
+  const list = [...new Set((names || []).filter(Boolean))];
+  if (list.length === 0) return "";
+  if (list.length === 1) return list[0];
+  if (list.length === 2) return `${list[0]} and ${list[1]}`;
+  return `${list.slice(0, -1).join(", ")}, and ${list[list.length - 1]}`;
+}
+
 /** Pure helper for unit tests: decide toast copy from an ingest response. */
 export function summarizeIngestResponse(data) {
   if (!data) return { kind: "error", message: "No response" };
-  if (data.alreadySubmitted) {
-    return { kind: "duplicate", message: "Already submitted" };
+  const created = data.createdResultIds || [];
+  const savedLeagues = data.savedLeagueNames || [];
+  const duplicateLeagues = data.duplicateLeagueNames || [];
+
+  if (data.alreadySubmitted && created.length === 0) {
+    const leagueLabel = joinNames(duplicateLeagues);
+    return {
+      kind: "duplicate",
+      message: leagueLabel
+        ? `Already submitted in ${leagueLabel}`
+        : data.errorMessage || "Already submitted",
+    };
   }
+
   const item = (data.items || []).find((row) => row.status === "ready") ||
     (data.items || [])[0];
-  if (!item) {
+  if (!item && created.length === 0) {
     return {
       kind: "needs_review",
       message: data.errorMessage || "Could not parse share text",
     };
   }
   const normalized =
-    item.normalizedScore == null
+    item?.normalizedScore == null
       ? ""
       : Number(item.normalizedScore).toFixed(2);
+  const gameBit = item
+    ? `${item.gameName}: raw ${item.parsed?.rawScore}${
+        normalized ? ` → ${normalized}` : ""
+      }`
+    : "Submitted";
+  const leagueBit =
+    created.length > 0 && savedLeagues.length > 0
+      ? ` · Saved to ${joinNames(savedLeagues)}`
+      : "";
+  const dupBit =
+    duplicateLeagues.length > 0
+      ? ` · Already submitted in ${joinNames(duplicateLeagues)}`
+      : "";
   return {
-    kind: data.createdResultIds?.length ? "submitted" : "preview",
-    gameName: item.gameName,
-    rawScore: item.parsed?.rawScore,
+    kind: created.length ? "submitted" : "preview",
+    gameName: item?.gameName,
+    rawScore: item?.parsed?.rawScore,
     normalizedScore: normalized,
-    resultIds: data.createdResultIds || [],
-    message: `${item.gameName}: raw ${item.parsed?.rawScore}${
-      normalized ? ` → ${normalized}` : ""
-    }`,
+    resultIds: created,
+    message: `${gameBit}${leagueBit}${dupBit}`,
   };
 }

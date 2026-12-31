@@ -1,5 +1,6 @@
 import { authenticateApiToken } from "@/lib/api-tokens/tokens";
 import { jsonWithCors, extensionCorsHeaders } from "@/lib/extension/cors";
+import { summarizeMultiLeagueIngest } from "@/lib/ingest/outcome-summary";
 import { ingestMessage } from "@/lib/ingest/service";
 import type { IngestChannel } from "@/lib/ingest/types";
 
@@ -45,10 +46,18 @@ export async function POST(request: Request): Promise<Response> {
         typeof body.externalId === "string" ? body.externalId : undefined,
     });
 
-    const duplicate = result.items.some((item) => item.status === "duplicate");
+    const summary = summarizeMultiLeagueIngest({
+      items: result.items,
+      failures: result.failures,
+      createdResultIds: result.createdResultIds,
+    });
     return jsonWithCors(request, {
       ...result,
-      alreadySubmitted: duplicate && result.createdResultIds.length === 0,
+      status: summary.status,
+      errorMessage: summary.errorMessage ?? result.errorMessage,
+      alreadySubmitted: summary.alreadySubmitted,
+      savedLeagueNames: summary.savedLeagueNames,
+      duplicateLeagueNames: summary.duplicateLeagueNames,
       undoUntil: result.createdResultIds.length
         ? new Date(Date.now() + 2 * 60 * 1000).toISOString()
         : null,

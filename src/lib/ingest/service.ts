@@ -10,6 +10,7 @@ import type {
   LeagueGameParseTarget,
   ParserConfig,
 } from "@/lib/ingest/types";
+import { summarizeMultiLeagueIngest } from "@/lib/ingest/outcome-summary";
 import { getVisionProvider } from "@/lib/ingest/vision";
 import {
   LeagueError,
@@ -153,6 +154,16 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
   const leagueResolution = await resolveLeagueIds(userId, input.leagueId);
   const leagueIds = leagueResolution.ok ? leagueResolution.leagueIds : [];
   const leagueId = leagueIds.length === 1 ? leagueIds[0] : null;
+  const leagueNameById = new Map<string, string>();
+  if (userId) {
+    for (const league of await listLeagues(userId)) {
+      leagueNameById.set(league.id, league.name);
+    }
+  }
+  // Explicit leagueId may not be in listLeagues yet (rare); keep a fallback.
+  if (input.leagueId && !leagueNameById.has(input.leagueId)) {
+    leagueNameById.set(input.leagueId, "league");
+  }
 
   const { text, imageRefs, visionError } = await collectText(input);
 
@@ -227,9 +238,18 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
   }
 
   for (const targetLeagueId of leagueIds) {
+    const leagueName =
+      leagueNameById.get(targetLeagueId) ?? targetLeagueId;
     const games = await loadParseTargets(targetLeagueId);
     const parsedShare = parseShareChunks(text, games, receivedAt);
-    failures.push(...parsedShare.failures);
+    // Tag parse failures with the league so multi-league partial success
+    // can explain which league could not read the share.
+    for (const failure of parsedShare.failures) {
+      failures.push({
+        sourceText: failure.sourceText,
+        reason: `${failure.reason} (${leagueName})`,
+      });
+    }
 
     const bySlug = new Map(games.map((game) => [game.slug, game]));
     for (const share of parsedShare.parsed) {
@@ -237,7 +257,7 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
       if (!game || !game.active) {
         failures.push({
           sourceText: share.sourceText,
-          reason: `${share.gameSlug} is not enabled`,
+          reason: `${share.gameSlug} is not enabled in ${leagueName}`,
         });
         continue;
       }
@@ -253,6 +273,7 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
           gameId: game.gameId,
           gameName: game.name,
           leagueId: targetLeagueId,
+          leagueName,
           normalizedScore: preview.normalizedScore,
           formulaVersion: preview.formulaVersion,
           status: "ready",
@@ -263,6 +284,7 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
           gameId: game.gameId,
           gameName: game.name,
           leagueId: targetLeagueId,
+          leagueName,
           normalizedScore: null,
           formulaVersion: null,
           status: "error",
@@ -295,6 +317,7 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
   const createdResultIds: string[] = [];
   for (const item of items) {
     if (item.status !== "ready" || !item.leagueId) continue;
+    const leagueLabel = item.leagueName ?? item.leagueId;
     try {
       const created = await submitResult({
         userId,
@@ -316,7 +339,7 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
       const message = error instanceof Error ? error.message : "Submit failed";
       if (/already submitted/i.test(message)) {
         item.status = "duplicate";
-        item.error = message;
+        item.error = `Already submitted in ${leagueLabel}`;
       } else {
         item.status = "error";
         item.error = message;
@@ -324,15 +347,12 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
     }
   }
 
-  const anyReadySubmitted = createdResultIds.length > 0;
-  const anyProblem =
-    failures.length > 0 ||
-    items.some((item) => item.status === "error" || item.status === "duplicate");
-  const status: IngestResult["status"] = anyReadySubmitted
-    ? anyProblem
-      ? "needs_review"
-      : "submitted"
-    : "needs_review";
+  const summary = summarizeMultiLeagueIngest({
+    items,
+    failures,
+    createdResultIds,
+  });
+  const status: IngestResult["status"] = summary.status;
 
   await getPool().query(
     `UPDATE ingest_messages
@@ -345,11 +365,9 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
     [
       ingestMessageId,
       status,
-      JSON.stringify({ items, failures }),
+      JSON.stringify({ items, failures, summary }),
       createdResultIds,
-      status === "needs_review"
-        ? "Some items need review (duplicates, errors, or unparsed text)"
-        : null,
+      summary.errorMessage,
     ],
   );
 
@@ -359,5 +377,6 @@ export async function ingestMessage(input: IngestInput): Promise<IngestResult> {
     items,
     failures,
     createdResultIds,
+    errorMessage: summary.errorMessage ?? undefined,
   };
 }

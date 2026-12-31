@@ -1,4 +1,5 @@
 import { ingestMessage } from "@/lib/ingest/service";
+import { summarizeMultiLeagueIngest } from "@/lib/ingest/outcome-summary";
 import type { IngestChannel, IngestResult } from "@/lib/ingest/types";
 
 const UNDO_WINDOW_MS = 2 * 60 * 1000;
@@ -14,6 +15,8 @@ export type PersonalTokenIngestBody = {
 export type PersonalTokenIngestResponse = IngestResult & {
   alreadySubmitted: boolean;
   undoUntil: string | null;
+  savedLeagueNames?: string[];
+  duplicateLeagueNames?: string[];
 };
 
 /**
@@ -55,12 +58,21 @@ export async function submitWithPersonalToken(input: {
     externalId: input.body.externalId ?? undefined,
   });
 
-  const duplicate = result.items.some((item) => item.status === "duplicate");
+  const summary = summarizeMultiLeagueIngest({
+    items: result.items,
+    failures: result.failures,
+    createdResultIds: result.createdResultIds,
+  });
+
   return {
     ok: true,
     result: {
       ...result,
-      alreadySubmitted: duplicate && result.createdResultIds.length === 0,
+      status: summary.status,
+      errorMessage: summary.errorMessage ?? result.errorMessage,
+      alreadySubmitted: summary.alreadySubmitted,
+      savedLeagueNames: summary.savedLeagueNames,
+      duplicateLeagueNames: summary.duplicateLeagueNames,
       undoUntil: result.createdResultIds.length
         ? new Date(Date.now() + UNDO_WINDOW_MS).toISOString()
         : null,

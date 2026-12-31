@@ -22,6 +22,8 @@ export interface IngestParsedItem {
   parsed: ParsedShare;
   gameId: string;
   gameName: string;
+  leagueId?: string;
+  leagueName?: string;
   normalizedScore: number | null;
   formulaVersion: number | null;
   status: ItemStatus;
@@ -42,6 +44,8 @@ export interface IngestResult {
   errorMessage?: string;
   alreadySubmitted?: boolean;
   undoUntil?: string | null;
+  savedLeagueNames?: string[];
+  duplicateLeagueNames?: string[];
 }
 
 export interface LeagueSummary {
