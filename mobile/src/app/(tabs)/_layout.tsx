@@ -1,6 +1,7 @@
 import { Tabs } from "expo-router";
 import { Text } from "react-native";
 
+import { TabBarIcon } from "../../components/TabBarIcon";
 import { colors } from "../../theme/colors";
 
 function TabLabel({
@@ -14,7 +15,7 @@ function TabLabel({
     <Text
       style={{
         fontFamily: focused ? "DMSans_700Bold" : "DMSans_500Medium",
-        fontSize: 11,
+        fontSize: 10,
         color: focused ? colors.foreground : colors.mutedForeground,
       }}
     >
@@ -44,8 +45,11 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: "Leaderboard",
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarIcon name="leaderboard" focused={focused} color={color} />
+          ),
           tabBarLabel: ({ focused }) => (
-            <TabLabel label="Board" focused={focused} />
+            <TabLabel label="Leaderboard" focused={focused} />
           ),
         }}
       />
@@ -53,8 +57,11 @@ export default function TabsLayout() {
         name="scores"
         options={{
           title: "My Scores",
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarIcon name="scores" focused={focused} color={color} />
+          ),
           tabBarLabel: ({ focused }) => (
-            <TabLabel label="Scores" focused={focused} />
+            <TabLabel label="My Scores" focused={focused} />
           ),
         }}
       />
@@ -62,6 +69,9 @@ export default function TabsLayout() {
         name="submit"
         options={{
           title: "Submit",
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarIcon name="submit" focused={focused} color={color} />
+          ),
           tabBarLabel: ({ focused }) => (
             <TabLabel label="Submit" focused={focused} />
           ),
@@ -71,6 +81,9 @@ export default function TabsLayout() {
         name="settings"
         options={{
           title: "Settings",
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarIcon name="settings" focused={focused} color={color} />
+          ),
           tabBarLabel: ({ focused }) => (
             <TabLabel label="Settings" focused={focused} />
           ),
