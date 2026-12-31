@@ -142,4 +142,43 @@ describe("createApiClient", () => {
     });
     expect(board.range).toBe("week");
   });
+
+  it("loads league members", async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      expect(url).toBe("https://example.test/api/leagues/l1/members");
+      return jsonResponse({
+        league: {
+          id: "l1",
+          name: "Friday",
+          role: "member",
+          inviteCode: null,
+        },
+        members: [],
+      });
+    });
+    const client = createApiClient({
+      baseUrl: "https://example.test",
+      getToken: async () => "tok",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const body = await client.getLeagueMembers("l1");
+    expect(body.league.name).toBe("Friday");
+  });
+
+  it("posts leave league", async () => {
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe("https://example.test/api/leagues/l1/leave");
+      expect(init?.method).toBe("POST");
+      return jsonResponse({ ok: true, leagueId: "l1" });
+    });
+    const client = createApiClient({
+      baseUrl: "https://example.test",
+      getToken: async () => "tok",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    await expect(client.leaveLeague("l1")).resolves.toEqual({
+      ok: true,
+      leagueId: "l1",
+    });
+  });
 });

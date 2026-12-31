@@ -128,6 +128,31 @@ export interface LeagueTodaySubmission {
   normalizedScore: number | null;
 }
 
+export type LeagueMemberRole = "owner" | "admin" | "member";
+
+export interface LeagueMember {
+  userId: string;
+  displayName: string;
+  username: string;
+  avatarUrl: string | null;
+  role: LeagueMemberRole;
+  joinedAt: string;
+  participation: number | null;
+  eligible: boolean;
+  submitted: number;
+  expected: number;
+}
+
+export interface LeagueMembersResponse {
+  league: {
+    id: string;
+    name: string;
+    role: LeagueMemberRole;
+    inviteCode: string | null;
+  };
+  members: LeagueMember[];
+}
+
 export interface SharePayload {
   text?: string | null;
   images?: string[];

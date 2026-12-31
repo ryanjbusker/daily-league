@@ -8,6 +8,7 @@ import type {
   IngestResult,
   LeaderboardRange,
   LeaderboardResult,
+  LeagueMembersResponse,
   LeagueTodaySubmission,
   MeResponse,
   MineSubmission,
@@ -123,6 +124,21 @@ export function createApiClient(options: ApiClientOptions) {
     ): Promise<{ gameDate: string; submissions: LeagueTodaySubmission[] }> {
       const res = await authorizedFetch(
         `/api/leagues/${encodeURIComponent(leagueId)}/today`,
+      );
+      return parseJson(res);
+    },
+
+    async getLeagueMembers(leagueId: string): Promise<LeagueMembersResponse> {
+      const res = await authorizedFetch(
+        `/api/leagues/${encodeURIComponent(leagueId)}/members`,
+      );
+      return parseJson<LeagueMembersResponse>(res);
+    },
+
+    async leaveLeague(leagueId: string): Promise<{ ok: true; leagueId: string }> {
+      const res = await authorizedFetch(
+        `/api/leagues/${encodeURIComponent(leagueId)}/leave`,
+        { method: "POST" },
       );
       return parseJson(res);
     },

@@ -18,7 +18,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     supportsTablet: false,
     bundleIdentifier: BUNDLE_ID,
-    buildNumber: "11",
+    buildNumber: "12",
     deploymentTarget: "16.4",
     usesAppleSignIn: false,
     infoPlist: {
